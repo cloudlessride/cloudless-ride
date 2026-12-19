@@ -281,6 +281,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         getSystemService(LocationManager::class.java).removeUpdates(this)
         getSystemService(SensorManager::class.java).unregisterListener(this)
         RideState.hrStatus = "off"; RideState.cscStatus = "off"
+        RideState.gpsAccuracyM = null   // GPS is off after Stop: grey, not a stale fix or "GPS lost"
     }
 
     override fun onDestroy() {

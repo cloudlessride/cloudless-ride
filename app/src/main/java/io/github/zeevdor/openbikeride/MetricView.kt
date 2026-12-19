@@ -345,7 +345,8 @@ class SensorPills(ctx: Context) : View(ctx) {
          * red worse than 25 m or no fix for 5 s, amber while searching, grey when GPS is off.
          */
         fun gpsState(accuracyM: Float?, ageMs: Long, active: Boolean): State = when {
-            accuracyM == null -> if (active) State.WAIT else State.OFF   // searching = amber
+            !active -> State.OFF
+            accuracyM == null -> State.WAIT   // searching
             ageMs > 5000 -> State.BAD
             accuracyM <= 10f -> State.OK
             accuracyM <= 25f -> State.WAIT

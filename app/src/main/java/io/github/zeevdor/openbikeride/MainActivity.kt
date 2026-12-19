@@ -241,12 +241,19 @@ class MainActivity : Activity() {
         pills.cadState = SensorPills.stateOf(s.cscStatus)
         pills.hrBattery = s.hrBattery
         pills.cadBattery = s.cscBattery
+        // GPS warm-up only on the ready-to-ride screen: never during a ride (the service runs
+        // GPS then; this also closes the gap right after Start), and not while the summary shows.
+        // Decided before the GPS pill is drawn, so the pill shows this tick's state.
+        val summaryShowing = !riding && s.summary != null && summaryClosedFor != s.summary?.name
+        if (riding || summaryShowing) stopGpsWarmup()
+        else if (resumed && !gpsWarmup) startGpsWarmup()
         val acc = s.gpsAccuracyM
         val age = now - s.gpsFixAt
         val gpsActive = gpsWarmup || riding
         pills.gpsState = SensorPills.gpsState(acc, age, gpsActive)
         pills.gpsLabel = when {
-            acc == null -> if (gpsActive) "GPS \u2026" else "GPS off"
+            !gpsActive -> "GPS off"
+            acc == null -> "GPS \u2026"
             age > 5000 -> "GPS lost"
             else -> "GPS \u00B1${acc.toInt()} m"
         }
@@ -301,11 +308,6 @@ class MainActivity : Activity() {
         // Ride summary after Stop
         val sum = s.summary
         val showSummary = !riding && sum != null && summaryClosedFor != sum.name
-
-        // GPS warm-up only on the ready-to-ride screen: never during a ride (the service runs
-        // GPS then; this also closes the gap right after Start), and not while the summary shows.
-        if (riding || showSummary) stopGpsWarmup()
-        else if (resumed && !gpsWarmup) startGpsWarmup()
         if (showSummary) {
             if (summaryFor != sum!!.name || summaryMsg != s.message) {
                 summaryFor = sum.name; summaryMsg = s.message
