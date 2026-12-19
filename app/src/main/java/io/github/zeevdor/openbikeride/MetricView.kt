@@ -342,10 +342,10 @@ class SensorPills(ctx: Context) : View(ctx) {
     companion object {
         /**
          * GPS light from the latest fix: green within 10 m, amber 10 to 25 m,
-         * red worse than 25 m or no fix for 5 s, grey when GPS is off.
+         * red worse than 25 m or no fix for 5 s, amber while searching, grey when GPS is off.
          */
-        fun gpsState(accuracyM: Float?, ageMs: Long): State = when {
-            accuracyM == null -> State.OFF
+        fun gpsState(accuracyM: Float?, ageMs: Long, active: Boolean): State = when {
+            accuracyM == null -> if (active) State.WAIT else State.OFF   // searching = amber
             ageMs > 5000 -> State.BAD
             accuracyM <= 10f -> State.OK
             accuracyM <= 25f -> State.WAIT

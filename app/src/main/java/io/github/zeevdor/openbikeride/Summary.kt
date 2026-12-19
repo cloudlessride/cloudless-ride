@@ -383,7 +383,7 @@ class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
         // Scale bar, bottom left: a round distance of at most about a third of the width
         val metresPerPx = 1f / sc
         val maxM = (w * 0.33f) * metresPerPx
-        val nice = floatArrayOf(50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f, 50000f)
+        val nice = floatArrayOf(10f, 20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f, 50000f)
         val m = nice.lastOrNull { it <= maxM } ?: nice[0]
         val barW = m * sc
         val bx = 12 * dp; val by = h - 12 * dp

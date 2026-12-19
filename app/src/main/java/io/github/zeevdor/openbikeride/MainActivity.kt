@@ -157,7 +157,14 @@ class MainActivity : Activity() {
         reloadHistory()
         handler.post(refresh)
     }
-    override fun onPause() { super.onPause(); resumed = false; handler.removeCallbacks(refresh); stopGpsWarmup() }
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        handler.removeCallbacks(refresh)
+        stopGpsWarmup()
+        // A fix from before leaving would show as "GPS lost" on return; start fresh instead.
+        if (!RideState.recording) RideState.gpsAccuracyM = null
+    }
 
     private fun reloadHistory() {
         history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
@@ -234,13 +241,12 @@ class MainActivity : Activity() {
         pills.cadState = SensorPills.stateOf(s.cscStatus)
         pills.hrBattery = s.hrBattery
         pills.cadBattery = s.cscBattery
-        // After a ride ends (or permission was just granted), warm GPS up again for the next one.
-        if (!riding && resumed && !gpsWarmup) startGpsWarmup()
         val acc = s.gpsAccuracyM
         val age = now - s.gpsFixAt
-        pills.gpsState = SensorPills.gpsState(acc, age)
+        val gpsActive = gpsWarmup || riding
+        pills.gpsState = SensorPills.gpsState(acc, age, gpsActive)
         pills.gpsLabel = when {
-            acc == null -> if (gpsWarmup || riding) "GPS \u2026" else "GPS off"
+            acc == null -> if (gpsActive) "GPS \u2026" else "GPS off"
             age > 5000 -> "GPS lost"
             else -> "GPS \u00B1${acc.toInt()} m"
         }
@@ -295,6 +301,11 @@ class MainActivity : Activity() {
         // Ride summary after Stop
         val sum = s.summary
         val showSummary = !riding && sum != null && summaryClosedFor != sum.name
+
+        // GPS warm-up only on the ready-to-ride screen: never during a ride (the service runs
+        // GPS then; this also closes the gap right after Start), and not while the summary shows.
+        if (riding || showSummary) stopGpsWarmup()
+        else if (resumed && !gpsWarmup) startGpsWarmup()
         if (showSummary) {
             if (summaryFor != sum!!.name || summaryMsg != s.message) {
                 summaryFor = sum.name; summaryMsg = s.message
