@@ -1,0 +1,347 @@
+package com.example.ridecadence
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.view.View
+import kotlin.math.min
+
+/**
+ * One number on the handlebar screen, drawn by hand (no layout files, no libraries):
+ * a shape icon and small label, the big number, and for some metrics a zone bar,
+ * a trend arrow or a slope wedge.
+ */
+class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
+
+    enum class Kind(val label: String, val template: String) {
+        HR("HEART RATE", "188"),
+        CADENCE("CADENCE", "188"),
+        SPEED("KM/H", "88.8"),
+        CLIMB("CLIMB", "+88%"),
+        TIME("TIME", "8:88:88"),
+        DISTANCE("KM", "188.8")
+    }
+
+    private val dp = resources.displayMetrics.density
+    var label = kind.label
+        set(v) { field = v; invalidate() }
+
+    // What is shown
+    private var text = "--"
+    private var color = Color.WHITE
+    private var dim = false
+    var hidden = false
+        set(v) { field = v; invalidate() }
+
+    // Extras
+    var trend = 0                 // -1 falling, 0 steady, 1 rising (speed, cadence)
+    var gradePct: Double? = null  // slope wedge (climb)
+    var zoneLow = 0               // zone bar (heart rate, cadence)
+    var zoneHigh = 0
+    var zoneValue: Int? = null
+    var subText: String? = null   // small line at the bottom centre (elevation, goal progress)
+    var goalFraction: Float? = null  // thin goal bar along the very bottom
+    // DISTANCE with a route loaded: map behind, km ridden bottom left, route status bottom right
+    var routeMode = false
+    var routeText: String? = null
+    var northUp = false
+    var preview = false           // not riding: whole route, no position
+
+    // Keeps the last value (and its dot or wedge) for 5 s on a short sensor dropout, dimmed.
+    private var lastText: String? = null
+    private var lastColor = Color.WHITE
+    private var lastZone: Int? = null
+    private var lastGrade: Double? = null
+    private var lastAt = 0L
+
+    /** Shown alone and large (tap-to-focus): draws a thin frame and a hint. */
+    var focusedMode = false
+        set(v) { field = v; invalidate() }
+
+    /** Forget held values, so a new ride never shows the previous ride's numbers. */
+    fun reset() {
+        lastText = null; lastZone = null; lastGrade = null; lastAt = 0L
+        text = "--"; color = Color.WHITE; dim = false; zoneValue = null; gradePct = null; trend = 0; subText = null
+        goalFraction = null
+        invalidate()
+    }
+
+    /** Fix the number size, so all cells in a group can share one size. */
+    var valueSizePx = 0f
+    fun fittingSize(w: Int, h: Int): Float {
+        val p = Paint(valuePaint).apply { textSize = 100f }
+        val byWidth = w * 0.84f / p.measureText(kind.template) * 100f
+        return min(byWidth, h * 0.55f)
+    }
+
+    fun show(value: String?, valueColor: Int, nowMs: Long, zone: Int? = null, grade: Double? = null) {
+        if (value != null) {
+            text = value; color = valueColor; dim = false
+            zoneValue = zone; gradePct = grade
+            lastText = value; lastColor = valueColor; lastZone = zone; lastGrade = grade; lastAt = nowMs
+        } else if (lastText != null && nowMs - lastAt < 5000) {
+            text = lastText!!; color = lastColor; dim = true
+            zoneValue = lastZone; gradePct = lastGrade
+        } else {
+            text = "--"; color = Color.WHITE; dim = false
+            zoneValue = null; gradePct = null
+        }
+        invalidate()
+    }
+
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+        fontFeatureSettings = "tnum"   // equal width digits, numbers don't jump sideways
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(150, 150, 150); textSize = 13 * dp
+    }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(150, 150, 150); style = Paint.Style.STROKE
+        strokeWidth = 2f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(150, 150, 150) }
+    private val linePaint = Paint().apply { color = Color.rgb(42, 42, 42); strokeWidth = 1 * dp }
+    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(70, 70, 70); style = Paint.Style.STROKE }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 110, 110); textAlign = Paint.Align.CENTER }
+    private val trendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(190, 190, 190); textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum"
+    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        // Extras grow with the cell, so they keep up when the cell is shown alone and large.
+        val k = (min(w, h) / (170 * dp)).coerceIn(1f, 2.5f)
+        if (focusedMode) {
+            framePaint.strokeWidth = 1 * dp
+            c.drawRoundRect(dp, dp, w - dp, h - dp, 8 * dp, 8 * dp, framePaint)
+            hintPaint.textSize = 12 * dp
+            c.drawText("double-tap to go back", w / 2, h - 6 * dp, hintPaint)
+        } else {
+            // 1 dp grid lines on the right and bottom edges
+            c.drawLine(w - dp / 2, 0f, w - dp / 2, h, linePaint)
+            c.drawLine(0f, h - dp / 2, w, h - dp / 2, linePaint)
+        }
+
+        if (routeMode) RouteMap.draw(c, w, h, k, dp, focusedMode, northUp || preview, preview)
+
+        // Icon and label, top left
+        val pad = 10 * dp * k
+        val icon = 18 * dp * k
+        labelPaint.textSize = 13 * dp * k
+        drawIcon(c, pad, pad, icon)
+        c.drawText(label, pad + icon + 6 * dp * k, pad + icon * 0.8f, labelPaint)
+
+        // Big number
+        valuePaint.textSize = if (valueSizePx > 0) valueSizePx else fittingSize(width, height)
+        valuePaint.color = color
+        valuePaint.alpha = if (dim || hidden) 100 else 255
+        val shown = if (hidden) "·" else text
+        if (routeMode) {
+            // Number smaller and bottom left so the map stays visible; route status bottom right.
+            valuePaint.textSize *= 0.50f
+            valuePaint.textAlign = Paint.Align.LEFT
+            val by = h - (if (focusedMode) 30 else 8) * dp * k
+            val numberW = if (preview) 0f else valuePaint.measureText(shown)
+            if (!preview) c.drawText(shown, pad, by, valuePaint)
+            valuePaint.textAlign = Paint.Align.CENTER
+            routeText?.let { t ->
+                // Shrink the status until it fits beside the number, never over it.
+                val room = if (preview) w - 2 * pad else w - 2 * pad - numberW - 6 * dp
+                subPaint.textSize = 13 * dp * k
+                while (subPaint.measureText(t) > room && subPaint.textSize > 9 * dp) subPaint.textSize -= 0.5f * dp
+                subPaint.textAlign = if (preview) Paint.Align.CENTER else Paint.Align.RIGHT
+                c.drawText(t, if (preview) w / 2 else w - pad, by, subPaint)
+                subPaint.textAlign = Paint.Align.CENTER
+            }
+        } else {
+            val baseline = h * 0.56f + valuePaint.textSize * 0.35f
+            c.drawText(shown, w / 2, baseline, valuePaint)
+        }
+
+        // Trend arrow: a filled triangle in the top right corner, clear of the number
+        if (trend != 0 && !hidden) {
+            val s = 8 * dp * k
+            val cx = w - pad - s
+            val cy = pad + icon / 2
+            val p = Path()
+            if (trend > 0) { p.moveTo(cx - s, cy + s * 0.6f); p.lineTo(cx + s, cy + s * 0.6f); p.lineTo(cx, cy - s * 0.8f) }
+            else { p.moveTo(cx - s, cy - s * 0.6f); p.lineTo(cx + s, cy - s * 0.6f); p.lineTo(cx, cy + s * 0.8f) }
+            p.close()
+            trendPaint.alpha = if (dim) 100 else 230
+            c.drawPath(p, trendPaint)
+        }
+
+        // Zone bar: thin line, blue below / white in zone / amber above, dot = now
+        subText?.let { t ->
+            subPaint.textSize = 17 * dp * k
+            // Shrink to fit the cell width; sit above the zone bar when there is one.
+            while (subPaint.measureText(t) > w * 0.92f && subPaint.textSize > 9 * dp) subPaint.textSize -= 0.5f * dp
+            val above = if (zoneHigh > 0) (if (focusedMode) 42 else 24) else (if (focusedMode) 36 else 10)
+            c.drawText(t, w / 2, h - above * dp * k, subPaint)
+        }
+        goalFraction?.let { f ->
+            // Enlarged: sit above the "double-tap to go back" hint, not across it.
+            val y = if (focusedMode) h - 24 * dp else h - 3 * dp * k
+            val x0 = w * 0.08f; val x1 = w * 0.92f
+            barPaint.strokeWidth = 3 * dp * k
+            barPaint.color = Color.rgb(51, 51, 51); barPaint.alpha = 255
+            c.drawLine(x0, y, x1, y, barPaint)
+            barPaint.color = Color.rgb(204, 204, 204)
+            if (f > 0f) c.drawLine(x0, y, x0 + (x1 - x0) * f, y, barPaint)
+        }
+
+        if (zoneHigh > 0) {
+            val x0 = w * 0.12f; val x1 = w * 0.88f
+            val y = h - (if (focusedMode) 28 else 12) * dp * k
+            val lo = zoneLow - 25f; val hi = zoneHigh + 25f
+            fun xOf(v: Float) = x0 + (x1 - x0) * ((v - lo) / (hi - lo)).coerceIn(0f, 1f)
+            barPaint.strokeWidth = 3 * dp * k
+            barPaint.color = Zones.BLUE; barPaint.alpha = 110
+            c.drawLine(x0, y, xOf(zoneLow.toFloat()), y, barPaint)
+            barPaint.color = Color.WHITE; barPaint.alpha = 110
+            c.drawLine(xOf(zoneLow.toFloat()), y, xOf(zoneHigh.toFloat()), y, barPaint)
+            barPaint.color = Zones.AMBER; barPaint.alpha = 110
+            c.drawLine(xOf(zoneHigh.toFloat()), y, x1, y, barPaint)
+            zoneValue?.let { v ->
+                if (v > 0) {
+                    barPaint.color = Color.WHITE; barPaint.alpha = if (dim) 100 else 255
+                    c.drawCircle(xOf(v.toFloat()), y, 5 * dp * k, barPaint)
+                }
+            }
+        }
+
+        // Slope wedge, top right: tilts with the climb (drawn 3x steeper so it's visible)
+        if (kind == Kind.CLIMB && !hidden) gradePct?.let { g ->
+            val base = 36 * dp * k
+            val x1 = w - pad; val x0 = x1 - base
+            val y0 = pad + icon
+            // Capped so a steep climb never pokes out of the top of the cell.
+            val maxUp = min(base * 0.8f, y0 - 2 * dp)
+            val rise = (base * 3 * g / 100).toFloat().coerceIn(-base * 0.8f, maxUp)
+            val p = Path().apply {
+                if (rise >= 0) { moveTo(x0, y0); lineTo(x1, y0); lineTo(x1, y0 - rise) }
+                else { moveTo(x0, y0 + rise); lineTo(x0, y0); lineTo(x1, y0) }
+                close()
+            }
+            fillPaint.alpha = 160
+            c.drawPath(p, fillPaint)
+            fillPaint.alpha = 255
+        }
+    }
+
+    /** Simple shapes in a 24 x 24 box, scaled to the icon size. */
+    private fun drawIcon(c: Canvas, x: Float, y: Float, size: Float) {
+        c.save()
+        c.translate(x, y)
+        c.scale(size / 24f, size / 24f)
+        iconPaint.strokeWidth = 2f
+        val p = Path()
+        when (kind) {
+            Kind.HR -> {
+                p.moveTo(12f, 21f)
+                p.cubicTo(12f, 21f, 3f, 14.5f, 3f, 8.5f)
+                p.cubicTo(3f, 5.5f, 5.5f, 3.5f, 8f, 3.5f)
+                p.cubicTo(9.8f, 3.5f, 11.2f, 4.5f, 12f, 6f)
+                p.cubicTo(12.8f, 4.5f, 14.2f, 3.5f, 16f, 3.5f)
+                p.cubicTo(18.5f, 3.5f, 21f, 5.5f, 21f, 8.5f)
+                p.cubicTo(21f, 14.5f, 12f, 21f, 12f, 21f)
+                p.close()
+                c.drawPath(p, fillPaint)
+            }
+            Kind.CADENCE -> {           // chainring, crank arm and pedal
+                c.drawCircle(10f, 10f, 6f, iconPaint)
+                c.drawCircle(10f, 10f, 1.5f, fillPaint)
+                c.drawLine(10f, 10f, 18f, 18f, iconPaint)
+                c.drawLine(15.5f, 20.5f, 20.5f, 15.5f, iconPaint)
+            }
+            Kind.SPEED -> {             // gauge with needle
+                p.addArc(3f, 7f, 21f, 25f, 180f, 180f)
+                c.drawPath(p, iconPaint)
+                c.drawLine(12f, 16f, 17f, 9.5f, iconPaint)
+            }
+            Kind.CLIMB -> {             // slope
+                p.moveTo(3f, 19f); p.lineTo(21f, 19f); p.lineTo(21f, 6f); p.close()
+                c.drawPath(p, fillPaint)
+            }
+            Kind.TIME -> {              // stopwatch
+                c.drawCircle(12f, 13.5f, 7.5f, iconPaint)
+                c.drawLine(12f, 13.5f, 12f, 9f, iconPaint)
+                c.drawLine(10f, 3f, 14f, 3f, iconPaint)
+                c.drawLine(12f, 3f, 12f, 6f, iconPaint)
+            }
+            Kind.DISTANCE -> {          // route between two points
+                p.moveTo(5f, 19f); p.cubicTo(5f, 10f, 19f, 14f, 19f, 5f)
+                c.drawPath(p, iconPaint)
+                c.drawCircle(5f, 19f, 2.2f, fillPaint)
+                c.drawCircle(19f, 5f, 2.2f, fillPaint)
+            }
+        }
+        c.restore()
+    }
+}
+
+/** Hairline along the bottom: progress toward today's distance goal. */
+class ProgressLine(ctx: Context) : View(ctx) {
+    var fraction = 0f
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    private val track = Paint().apply { color = Color.rgb(34, 34, 34) }
+    private val fill = Paint().apply { color = Color.rgb(200, 200, 200) }
+    override fun onDraw(c: Canvas) {
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), track)
+        c.drawRect(0f, 0f, width * fraction, height.toFloat(), fill)
+    }
+}
+
+/** Small sensor status pills: a coloured dot per sensor, plus battery when known. */
+class SensorPills(ctx: Context) : View(ctx) {
+    private val dp = resources.displayMetrics.density
+    var hrState = State.OFF; var cadState = State.OFF
+    var cadBattery: Int? = null; var hrBattery: Int? = null
+    var rightText = ""
+    enum class State(val color: Int) {
+        OK(Color.rgb(76, 175, 80)), WAIT(Color.rgb(255, 179, 0)), BAD(Color.rgb(229, 57, 53)), OFF(Color.rgb(90, 90, 90))
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(170, 170, 170); textSize = 13 * dp }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(60, 60, 60); style = Paint.Style.STROKE; strokeWidth = 1 * dp
+    }
+    fun refresh() = invalidate()
+
+    override fun onDraw(c: Canvas) {
+        var x = 2 * dp
+        val cy = height / 2f
+        fun pill(name: String, s: State, battery: Int?) {
+            val label = if (battery != null) "$name  $battery%" else name
+            val w = 22 * dp + text.measureText(label)
+            c.drawRoundRect(x, cy - 11 * dp, x + w, cy + 11 * dp, 11 * dp, 11 * dp, box)
+            dot.color = s.color
+            c.drawCircle(x + 11 * dp, cy, 4 * dp, dot)
+            c.drawText(label, x + 19 * dp, cy + 4.5f * dp, text)
+            x += w + 8 * dp
+        }
+        pill("HR", hrState, hrBattery)
+        pill("CAD", cadState, cadBattery)
+        if (rightText.isNotEmpty()) {
+            text.textAlign = Paint.Align.RIGHT
+            c.drawText(rightText, width - 2 * dp, cy + 4.5f * dp, text)
+            text.textAlign = Paint.Align.LEFT
+        }
+    }
+
+    companion object {
+        fun stateOf(status: String) = when {
+            status == "connected" -> State.OK
+            status == "off" -> State.OFF
+            status.contains("failed") || status.contains("no data") || status.contains("Bluetooth off") -> State.BAD
+            else -> State.WAIT
+        }
+    }
+}

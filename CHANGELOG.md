@@ -1,0 +1,183 @@
+# Changelog
+
+Newest first. The app is still called RideCadence in these versions; it becomes Open Bike Ride in 0.15.
+
+## Version 0.14: moved to GitHub
+
+- The project now lives in this repository as normal files; the earlier zip is kept in `old-versions/`.
+- Every change is built automatically by GitHub Actions; each version tag gets a Release with the APK.
+- This changelog replaces the version notes that were in the README. No app changes.
+
+## Version 0.13.1
+
+- Goals screen: the summary line under the title updates as you change values.
+- Typing a value opens the keypad straight away.
+
+## Version 0.13: easier goal setting
+
+- Tap any goal value to type it in directly (times as minutes or h:mm, e.g. 1:30).
+- Hold - or + to keep changing: repeats after a moment, then moves 5 steps at a time.
+- Time at cadence has its own rate: set "at or above" anywhere from 40 to 130 rpm (5 rpm steps or typed). The ride screen and summary use that rate, e.g. "70+ 18/30 min".
+
+## Version 0.12.1
+
+- The summary keeps the last seconds of every ride (short tests show their charts too).
+- Progress: the whole ride entry opens its summary.
+
+## Version 0.12: visual ride summary
+
+- After Stop the summary is pictures, not text: goals as green/amber chips; four tiles (km, moving time, average speed, climb);
+  heart rate zone bar plus a heart rate line over the ride with your zone shaded; a speed line with your average dashed;
+  cadence zone bar; elevation profile; your track; compared with the last ride; next long ride.
+- The app keeps a light 10-second picture of each ride for this (averages over each 10 s).
+- Progress: tap any ride (its date or numbers) to open the same summary, drawn from that ride's file.
+  For older rides the goals show as "Goals met X of Y".
+
+## Version 0.11.3
+
+- Enlarged KM or MOVING cell: the goal bar sits above the "double-tap to go back" hint.
+
+## Version 0.11.2
+
+- Out and back by distance fills the goal bar in the KM cell too.
+
+## Version 0.11.1
+
+- Out and back by riding time: 5 min steps, up to 5 hours.
+- Out and back by time fills the goal bar in the MOVING cell.
+- Goal labels show the moment you tap Start.
+- Clear all goals keeps normal button spacing.
+
+## Version 0.11: goals
+
+- Goals button (next to Start): all goals in one list, each with an on/off switch and a value with large - and + buttons:
+  distance, moving time, out and back (turn around at a distance or a riding time), time in heart rate zone, time at cadence 80+, climbing.
+- The goals you set stay for the next rides until you change them.
+- Sets: "Save as set" stores the current goals under a name; "Load set" brings back any saved set, or the built-in "Plan: next long ride". Saved sets can be deleted from the same list.
+- On the bike, each goal shows in its cell: "of 30 km" under KM, "of 1:30" under TIME (which then counts moving time and is labelled MOVING), "zone 32/45 min" under heart rate, "80+ 18/30 min" under cadence, "up 120/200" under climb. KM and TIME get a thin goal bar along the bottom.
+- The bottom progress line follows the first goal that is on (order of the list).
+- Vibrations: short at halfway, a longer pattern when a goal is reached, a long one plus "Turn around" at the out-and-back point. A banner shows the message for 10 seconds.
+- Summary starts with each goal met or not; the Progress screen shows "Goals met 2 of 2" per ride.
+
+## Version 0.10.2
+
+- No crash if a GPS fix arrives exactly as a ride stops.
+- Removing a route resets the KM label and the north-up view.
+
+## Version 0.10.1: route review fixes
+
+- Status text never overlaps the km number (smaller number with a route, text shrinks to fit).
+- Off route: you can rejoin anywhere on the route, also after turning back far or a long shortcut.
+- GPX waypoint names no longer replace the route's name.
+- Joining near the end of a route doesn't count as "done" straight away (300 m must be ridden along it).
+- North-up overview shows "KM (N↑)" in the label.
+- Battery read retries reset after a sensor reconnects.
+
+## Version 0.10: route reference
+
+Load a planned route (GPX) and see, while riding, whether you're on it and how far off you are. The route is only a live reference: the CSV keeps recording your actual ride, with full GPS, as before.
+
+- Load: off-ride, tap Route > Load a route, pick a .gpx file (Komoot, Ride with GPS, gpx.studio, Strava routes...). Route > Remove route to ride without one.
+- The KM cell shows the map behind the numbers: planned route in dark grey, your actual track in light grey, you as a dot pointing your way. Direction of travel is up. Long-press the cell for a north-up view of the whole route.
+- Bottom right of the cell: "12.4 km left", "to route 1.2 km NE" (not on it yet), "off 120 m NW", "paused · 3.4 km" or "done". The text shrinks if needed so it never overlaps the km number.
+- Double-tap the cell: a large map, with heart rate, cadence, speed and the next climb (from the route's elevations) along the bottom.
+- Off route (over 60 m for 10 s after being on it): amber banner and one vibration. After 5 minutes or 1 km off, it goes quiet. Rejoin anywhere and it picks up.
+- Start before the route, join in the middle, leave early, continue after the end, ride it backwards, take a shortcut: all handled, no false warnings. Stops and weak GPS never change the state.
+- The bottom progress line follows the route when you're on it.
+- Summary: "Route X: 24.1 of 30.0 km ridden along it (80%)".
+
+## Version 0.9.2: elevation
+
+- CLIMB shows the elevation above sea level at the bottom centre, e.g. "42 m".
+- How: GPS sets the level during the first ~20 good fixes (it shows "-- m" until then), the barometer carries every change smoothly, and GPS gently corrects weather drift during the ride.
+- The CSV has a new last column, elevation_m.
+
+## Version 0.9.1: review fixes
+
+- On a short dropout the zone dot and slope wedge stay, dimmed, with the number.
+- A new ride never shows the previous ride's held numbers.
+- Double-tap (not single tap) enlarges a cell, so bumps and sweat wipes don't. A thin frame and "double-tap to go back" show while enlarged; the zone bar, wedge and arrow grow with it.
+- Trend arrow moved to the top right corner, filled and larger, so it never clips.
+- Distance fits its own cell instead of shrinking to the clock's size.
+- Steep climbs no longer push the wedge out of the cell.
+- Next long ride and weeks to goal now always agree; restart target capped at 65 km.
+- Battery read retries up to 3 times if Bluetooth is busy.
+- Progress: back button, aligned weekly table, ringed longest-ride dot, last 15 rides with "Show all".
+- Install over the previous version (don't uninstall first), so older ride files stay readable for Progress.
+
+## Version 0.9: summary, progress, plan, full ride screen
+
+- Ride screen: six equal cells with shape icons and 1 dp grid lines. Heart rate and cadence have a zone bar with a dot for "now". Speed and cadence show a small arrow when the last 10 s are above or below the last minute. CLIMB has a slope wedge that tilts with the gradient.
+- Tap any cell to show it alone, large. Tap again to go back. Long-press CLIMB to hide or show its number.
+- Sensor pills at the top: green = sending data, amber = connecting, red = problem. The S3+ battery shows next to CAD. (The Fitbit Air doesn't offer its battery over Bluetooth; Google Health shows it.)
+- A hairline at the bottom fills as you approach today's long ride target.
+- After Stop: a ride summary (distance, times, speed, climb, heart rate zone, cadence range, battery, next long ride).
+- Progress screen: next long ride, weeks to the 65 km goal, km per week chart, weekly cadence and heart rate zone, all rides. Older ride files are added automatically.
+- App version shows at the top right when not riding, and in the debug file.
+
+## Version 0.8
+
+- A paired sensor that hits a Bluetooth discovery hiccup is reconnected, never abandoned.
+- The end-of-ride message warns if the ride file could not be saved.
+
+## Version 0.7: robustness
+
+- A backward clock change (network time correction) can no longer crash the app on Stop.
+- Health Connect problems never crash the app, the CSV is always kept.
+- A sensor whose data request is refused is retried, also after reconnecting later in the ride.
+- Reconnect attempts wait 2 s, so repeated instant Bluetooth failures can't spin.
+- A full or failing storage stops the CSV but not the ride or the Health Connect write.
+- No false "connected, no data" right after connecting.
+- Debug off now means nothing is logged or saved.
+
+## Version 0.6
+
+- Fixed recording: the once-per-second step was scheduled on the wrong clock and ran only every ~22 minutes.
+- The debug diary keeps the whole ride.
+
+## Version 0.5: finding out why sensors don't send data
+
+- "Connected" now means the sensor confirmed it will send data. Otherwise the status says "subscribing", "connected, no data" or "subscribe failed".
+- Debug (on by default for now): a diary of the Bluetooth steps shows under the numbers. It is also saved as ride_..._debug.txt next to each ride in Downloads/RideCadence, and visible in Android Studio's Logcat (filter: RideCadence).
+- The diary shows which mode the S3+ is in ("cadence mode" or "SPEED mode").
+
+## Version 0.4: combined review
+
+- Each ride starts from zero (distance, climb, sensors), even without closing the app.
+- Slow cadence on steep climbs (under 20 rpm) now counts. Cadence drops to 0 after 4 s without a pedal turn.
+- Sensor searching keeps working with the screen off.
+- Only your paired sensors are used during a ride.
+- Riding mode: only Stop is shown. Status text appears only if a sensor is missing.
+- Short dropouts show the last value dimmed for 5 s instead of "--".
+- Colours: cadence and heart rate turn blue below your target range and amber above it. Edit Zones.kt (cadence 80 to 95 by default, heart rate 115 to 130).
+- Tap the CLIMB cell to hide or show the number. It is always recorded.
+- Ride files contain GPS positions. They are only readable by you, apps with "All files access", or a computer over USB. Rides that start at home reveal home.
+
+## Version 0.3: first review fixes
+
+- Cadence/speed spike after long stops (sensor timer wraps every 64 s) fixed.
+- Bluetooth scanning drops to low power after 20 s.
+- Quick restart no longer stops the new ride; screen stays on only while riding.
+- Grade history kept through stops; Bluetooth hiccups retried instead of ignored.
+- Health Connect records split at pauses; two-tap Stop; equal-width digits; precise-location check.
+
+## Version 0.2: Android 17, power, accuracy, size
+
+Built for Android 17 (target API 37), runs on Android 14 and newer. Uses no outside libraries at all, only what Android provides, so the release app is very small.
+
+Power:
+- Pure black screen: the Pixel 7's OLED pixels are off where the screen is black.
+- Screen held at 60 Hz instead of 90 Hz, numbers redrawn once per second.
+- Known sensors are reconnected by the Bluetooth chip itself, no scanning. Links run in low power mode.
+- Barometer readings are batched so the processor can sleep between them.
+- No wake lock. The ride is written to storage in chunks, not kept in memory.
+- The screen is still the biggest drain. Lowering brightness saves the most. The app keeps recording with the screen off.
+
+Accuracy:
+- Timing uses the phone's steady clock, so changing the time or time zone never affects distance or ride time.
+- GPS speed comes from the GPS chip's own speed measurement, and readings the chip marks as unreliable are skipped.
+- Cadence uses the sensor's own crank timestamps (1/1024 s).
+
+## Version 0.1
+
+- First version: Fitbit Air heart rate and Magene S3+ cadence over standard Bluetooth, GPS speed, barometer climb, CSV recording and cadence to Health Connect.

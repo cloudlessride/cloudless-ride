@@ -1,0 +1,593 @@
+package com.example.ridecadence
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
+
+/**
+ * The handlebar screen.
+ * Power: pure black background (OLED pixels off), screen held at 60 Hz, redrawn once a second.
+ * Riding: six equal cells with shape icons; double-tap a cell to enlarge it, double-tap again to go back;
+ * long-press CLIMB to hide its number. Only Stop is shown while riding.
+ */
+class MainActivity : Activity() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val dp by lazy { resources.displayMetrics.density }
+    private var screenKeptOn = false
+    private var debugOn = false
+
+    private lateinit var pills: SensorPills
+    private lateinit var grid: LinearLayout
+    private lateinit var focusHolder: LinearLayout
+    private lateinit var focusStrip: LinearLayout
+    private lateinit var stripClimb: TextView
+    private lateinit var stripHr: TextView
+    private lateinit var stripCad: TextView
+    private lateinit var stripSpeed: TextView
+    private lateinit var offBanner: TextView
+    private lateinit var summaryBox: ScrollView
+    private lateinit var summaryContent: LinearLayout
+    private lateinit var progress: ProgressLine
+    private lateinit var status: TextView
+    private lateinit var startBtn: Button
+    private lateinit var stopBtn: Button
+    private lateinit var goalsBtn: Button
+    private lateinit var offRideRows: LinearLayout
+
+    private lateinit var hrCell: MetricView
+    private lateinit var cadCell: MetricView
+    private lateinit var speedCell: MetricView
+    private lateinit var climbCell: MetricView
+    private lateinit var timeCell: MetricView
+    private lateinit var distCell: MetricView
+
+    private var focused: MetricView? = null
+    private var wasRiding = false
+    private var focusedFrom: Pair<LinearLayout, Int>? = null
+    private var summaryClosedFor: String? = null
+    private var summaryFor: String? = null
+    private var summaryMsg: String? = null
+    private var goalKm = 20
+    private var history: List<RideStats> = emptyList()
+
+    // Last 60 s of speed and cadence, for the trend arrows.
+    private val speedHist = ArrayDeque<Double>()
+    private val cadHist = ArrayDeque<Double>()
+
+    private val runtimePermissions = arrayOf(
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.POST_NOTIFICATIONS
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        lowestRefreshRate()
+        setContentView(buildUi())
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) requestPermissions(missing, 1) else askHealthConnect()
+    }
+
+    /** Pick the slowest refresh rate at the current resolution (60 Hz on the Pixel 7). */
+    private fun lowestRefreshRate() {
+        val d = display ?: return
+        val current = d.mode
+        val slowest = d.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .minByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = slowest.modeId }
+    }
+
+    private fun missingPermissions() = runtimePermissions.filter {
+        checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+    }.toTypedArray()
+
+    private fun askHealthConnect() {
+        if (!HealthConnectWriter.hasPermission(this))
+            requestPermissions(arrayOf(HealthConnectWriter.PERMISSION), 2)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == 1) {
+            val blocked = missingPermissions().filter { !shouldShowRequestPermissionRationale(it) }
+            if (blocked.isNotEmpty())
+                toast("Some permissions are blocked. Allow Nearby devices, Location (precise) and Notifications in Settings > Apps > Ride Cadence.")
+            askHealthConnect()
+        }
+        if (requestCode == 2 && !HealthConnectWriter.hasPermission(this))
+            toast("No Health Connect permission: cadence stays in the CSV. You can allow it later in Settings > Health Connect.")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!RideState.recording) RideState.route = RouteStore.load(this)
+        val gs = GoalStore.current(this)
+        goalsBtn.text = if (gs.active.isEmpty()) "Goals: none" else "Goals: ${gs.active.size}"
+        reloadHistory()
+        handler.post(refresh)
+    }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(refresh) }
+
+    private fun reloadHistory() {
+        history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
+        goalKm = Plan.nextLongRideKm(history, System.currentTimeMillis())
+    }
+
+    private val refresh = object : Runnable {
+        override fun run() {
+            update()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun update() {
+        val s = RideState
+        val now = SystemClock.elapsedRealtime()
+        val riding = s.recording
+
+        // A new ride: forget anything held from the last one.
+        if (riding && !wasRiding) listOf(hrCell, cadCell, speedCell, climbCell, timeCell, distCell).forEach { it.reset() }
+        wasRiding = riding
+
+        hrCell.show(s.heartRate?.toString(), Zones.color(s.heartRate, Zones.HR_LOW, Zones.HR_HIGH), now, zone = s.heartRate)
+        cadCell.show(s.cadence?.toString(), Zones.color(s.cadence, Zones.CADENCE_LOW, Zones.CADENCE_HIGH), now, zone = s.cadence)
+        speedCell.show(s.speedKmh?.let { String.format(Locale.US, "%.1f", it) }, Color.WHITE, now)
+        speedCell.label = if (s.speedSource == "wheel") "KM/H (wheel)" else "KM/H"
+        climbCell.show(s.gradePct?.let { String.format(Locale.US, "%+.0f%%", it) }, Color.WHITE, now, grade = s.gradePct)
+        val t = s.elapsedS
+        distCell.show(String.format(Locale.US, "%.1f", s.distanceM / 1000), Color.WHITE, now)
+
+        // Goals inside their cells (only while riding with goals set)
+        val gp = if (riding) s.goals.associateBy { it.goal.type } else emptyMap()
+        fun hmText(min: Int) = GoalSet.hm(min)
+        val turn = gp[GoalType.TURN_AROUND]
+        val timeGoal = gp[GoalType.MOVING_TIME]
+        val turnByTime = turn != null && turn.goal.byTime
+        if (timeGoal != null || turnByTime) {
+            // With a time goal the TIME cell counts moving time, the time that counts toward it.
+            val mv = s.movingS
+            timeCell.label = "MOVING"
+            timeCell.show(String.format(Locale.US, "%d:%02d:%02d", mv / 3600, (mv / 60) % 60, mv % 60), Color.WHITE, now)
+            timeCell.subText = listOfNotNull(
+                timeGoal?.let { "of ${hmText(it.goal.value)}" },
+                if (turnByTime) "turn ${hmText(turn!!.goal.value)}" else null
+            ).joinToString(" \u00B7 ")
+            timeCell.goalFraction = timeGoal?.fraction ?: if (turnByTime) turn!!.fraction else null
+        } else {
+            timeCell.label = "TIME"
+            timeCell.show(String.format(Locale.US, "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60), Color.WHITE, now)
+            timeCell.subText = null; timeCell.goalFraction = null
+        }
+        val distGoal = gp[GoalType.DISTANCE]
+        val turnByKm = turn != null && !turn.goal.byTime
+        distCell.subText = if (s.route == null) listOfNotNull(
+            distGoal?.let { "of ${it.goal.value} km" },
+            if (turnByKm) "turn at ${turn!!.goal.value} km" else null
+        ).joinToString(" \u00B7 ").ifEmpty { null } else null
+        distCell.goalFraction = if (s.route == null) (distGoal?.fraction ?: if (turnByKm) turn!!.fraction else null) else null
+        hrCell.subText = gp[GoalType.HR_ZONE]?.let { "zone ${it.current.toInt()}/${it.goal.value} min" }
+        cadCell.subText = gp[GoalType.CADENCE]?.let { "${it.goal.rpm}+ ${it.current.toInt()}/${it.goal.value} min" }
+        val elev = s.elevationM?.let { String.format(Locale.US, "%.0f m", it) } ?: if (riding) "-- m" else null
+        val climbGoal = gp[GoalType.CLIMB]?.let { "\u2191${it.current.toInt()}/${it.goal.value}" }
+        climbCell.subText = listOfNotNull(elev, climbGoal).joinToString(" \u00B7 ").ifEmpty { null }
+
+        // Trend arrows: last 10 s compared with the last 60 s.
+        if (riding) {
+            push(speedHist, s.speedKmh); push(cadHist, s.cadence?.toDouble())
+        } else { speedHist.clear(); cadHist.clear() }
+        speedCell.trend = trend(speedHist)
+        cadCell.trend = trend(cadHist)
+
+        // Sensor pills, version when not riding
+        pills.hrState = SensorPills.stateOf(s.hrStatus)
+        pills.cadState = SensorPills.stateOf(s.cscStatus)
+        pills.hrBattery = s.hrBattery
+        pills.cadBattery = s.cscBattery
+        pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: "plan $goalKm km")
+                          else AppInfo.version(this)
+        pills.refresh()
+
+        // Progress toward today's goal
+        progress.visibility = if (riding) View.VISIBLE else View.INVISIBLE
+        val m = s.matcher
+        // Progress line: the first goal if any, else the route, else the plan's long ride
+        val firstGoal = s.goals.firstOrNull()
+        progress.fraction = when {
+            riding && firstGoal != null -> firstGoal.fraction
+            riding && m != null && m.state != RouteMatcher.State.TO_ROUTE -> 1f - m.remainingM / m.route.totalM
+            else -> (s.distanceM / 1000 / goalKm).toFloat()
+        }
+
+        // Route reference in the DISTANCE cell, off-route banner, enlarged-map strip
+        distCell.routeMode = s.route != null
+        distCell.preview = !riding
+        distCell.routeText = RouteMap.statusText()
+        distCell.invalidate()
+        val goalBanner = s.banner
+        if (riding && m != null && m.state == RouteMatcher.State.OFF) {
+            offBanner.visibility = View.VISIBLE
+            offBanner.text = "Off route, ${m.distanceM.toInt()} m ${RouteMatcher.compass(m.bearingDeg)}"
+        } else if (riding && goalBanner != null && now < s.bannerUntil) {
+            offBanner.visibility = View.VISIBLE
+            offBanner.text = goalBanner
+        } else offBanner.visibility = View.GONE
+        val stripOn = focused === distCell && s.route != null && riding
+        focusStrip.visibility = if (stripOn) View.VISIBLE else View.GONE
+        if (stripOn) {
+            stripHr.text = "HR\n${s.heartRate ?: "--"}"
+            stripCad.text = "CAD\n${s.cadence ?: "--"}"
+            stripSpeed.text = "KM/H\n${s.speedKmh?.let { String.format(Locale.US, "%.1f", it) } ?: "--"}"
+            val climb = s.nextClimb
+            stripClimb.text = if (climb != null) {
+                if (climb.first < 100) "climbing: ${climb.second.toInt()} m up"
+                else String.format(Locale.US, "next climb %.1f km, %d m up", climb.first / 1000, climb.second.toInt())
+            } else if (m != null) String.format(Locale.US, "%.1f of %.1f km route", (m.route.totalM - m.remainingM) / 1000, m.route.totalM / 1000)
+            else ""
+        }
+
+        // Buttons: only Stop while riding
+        startBtn.visibility = if (riding) View.GONE else View.VISIBLE
+        goalsBtn.visibility = startBtn.visibility
+        offRideRows.visibility = if (riding) View.GONE else View.VISIBLE
+        stopBtn.visibility = if (riding) View.VISIBLE else View.GONE
+
+        // Ride summary after Stop
+        val sum = s.summary
+        val showSummary = !riding && sum != null && summaryClosedFor != sum.name
+        if (showSummary) {
+            if (summaryFor != sum!!.name || summaryMsg != s.message) {
+                summaryFor = sum.name; summaryMsg = s.message
+                showSummaryOf(sum)
+            }
+            summaryBox.visibility = View.VISIBLE
+            grid.visibility = View.GONE
+            focusHolder.visibility = View.GONE
+        } else {
+            summaryBox.visibility = View.GONE
+            if (focused == null) grid.visibility = View.VISIBLE else focusHolder.visibility = View.VISIBLE
+        }
+
+        // Status line: only when something needs attention, or Debug is on
+        val allGood = s.hrStatus == "connected" && s.cscStatus == "connected"
+        when {
+            debugOn -> {
+                status.visibility = View.VISIBLE; status.textSize = 11f
+                status.text = "Heart rate: ${s.hrStatus}    Cadence: ${s.cscStatus}\n${s.message}\n" + DebugLog.last(8)
+            }
+            riding && !allGood -> {
+                status.visibility = View.VISIBLE; status.textSize = 15f
+                status.text = "Heart rate: ${s.hrStatus}    Cadence: ${s.cscStatus}"
+            }
+            !riding && s.message.isNotEmpty() && !showSummary -> {
+                status.visibility = View.VISIBLE; status.textSize = 15f
+                status.text = s.message
+            }
+            else -> status.visibility = View.GONE
+        }
+
+        // Keep the screen on only while riding
+        if (riding != screenKeptOn) {
+            screenKeptOn = riding
+            if (riding) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (riding && summaryClosedFor != null) summaryClosedFor = null
+        if (stopArmedUntil != 0L && now > stopArmedUntil) disarmStop()
+    }
+
+    private fun push(q: ArrayDeque<Double>, v: Double?) {
+        if (v != null) q.addLast(v)
+        while (q.size > 60) q.removeFirst()
+    }
+
+    private fun trend(q: ArrayDeque<Double>): Int {
+        if (q.size < 30) return 0
+        val base = q.average()
+        if (base < 1.0) return 0
+        val recent = q.toList().takeLast(10).average()
+        return when {
+            recent > base * 1.05 -> 1
+            recent < base * 0.95 -> -1
+            else -> 0
+        }
+    }
+
+    /** The visual summary: goals, tiles, zone bars, heart rate and speed lines, elevation, track. */
+    private fun showSummaryOf(st: RideStats) {
+        reloadHistory()
+        val previous = history.filter { it.startMs < st.startMs }.maxByOrNull { it.startMs }
+        summaryContent.removeAllViews()
+        summaryContent.addView(SummaryBuilder.build(this, st, RideState.series, RideState.goalLines,
+            RideState.routeSummary, previous, goalKm, RideState.message))
+    }
+
+    private fun startRide() {
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) { requestPermissions(missing, 1); return }
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            return toast("Speed needs precise location: Settings > Apps > Ride Cadence > Location > Use precise location.")
+        reloadHistory()
+        startForegroundService(Intent(this, RideService::class.java).setAction(RideService.ACTION_START))
+    }
+
+    // Two taps to stop, so a bump on the road can't end the ride.
+    private var stopArmedUntil = 0L
+
+    private fun stopRide() {
+        if (stopArmedUntil == 0L) {
+            stopArmedUntil = SystemClock.elapsedRealtime() + 3000
+            stopBtn.text = "Tap again to stop"
+            stopBtn.setTextColor(Zones.AMBER)
+            return
+        }
+        disarmStop()
+        startService(Intent(this, RideService::class.java).setAction(RideService.ACTION_STOP))
+    }
+
+    private fun disarmStop() { stopArmedUntil = 0L; stopBtn.text = "Stop"; stopBtn.setTextColor(Color.WHITE) }
+
+    private fun shareLastRide() {
+        val uri = getSharedPreferences("app", 0).getString("lastRide", null)?.let(Uri::parse)
+            ?: return toast("No ride recorded yet.")
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Share ride"))
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+    // Tap a cell: show it alone, large. Tap again: back to the grid.
+    private fun toggleFocus(cell: MetricView) {
+        val f = focused
+        if (f == null) {
+            val row = cell.parent as LinearLayout
+            focusedFrom = row to row.indexOfChild(cell)
+            row.removeView(cell)
+            focusHolder.addView(cell, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            cell.valueSizePx = 0f   // fit the big space
+            cell.focusedMode = true
+            focused = cell
+            grid.visibility = View.GONE
+            focusHolder.visibility = View.VISIBLE
+        } else {
+            focusHolder.removeView(f)
+            f.focusedMode = false
+            val (row, index) = focusedFrom!!
+            row.addView(f, index, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            focused = null
+            focusHolder.visibility = View.GONE
+            grid.visibility = View.VISIBLE
+            grid.post { shareSizes() }
+        }
+    }
+
+    /** The four main numbers share one size; time and distance each fit their own cell. */
+    private fun shareSizes() {
+        val main = listOf(hrCell, cadCell, speedCell, climbCell).filter { it.width > 0 }
+        if (main.isNotEmpty()) {
+            val sz = main.minOf { it.fittingSize(it.width, it.height) }
+            main.forEach { it.valueSizePx = sz; it.invalidate() }
+        }
+        listOf(timeCell, distCell).filter { it.width > 0 }.forEach {
+            it.valueSizePx = it.fittingSize(it.width, it.height); it.invalidate()
+        }
+    }
+
+    // Route: load a GPX as a reference for the ride, or remove it.
+    private fun routeMenu() {
+        val current = RouteStore.load(this)
+        val items = if (current != null) arrayOf("Load another route", "Remove route") else arrayOf("Load a route (GPX file)")
+        android.app.AlertDialog.Builder(this)
+            .setTitle(current?.let { String.format(Locale.US, "%s, %.1f km", it.name, it.totalM / 1000) } ?: "No route loaded")
+            .setItems(items) { _, which ->
+                if (which == 0) {
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(pick, PICK_ROUTE)
+                } else {
+                    RouteStore.clear(this); RideState.route = null
+                    distCell.northUp = false; distCell.label = "KM"
+                    toast("Route removed.")
+                }
+            }
+            .show()
+    }
+
+    @Deprecated("Plain Activity result, no library needed")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_ROUTE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val fileName = try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } catch (_: Exception) { null }
+        val route = try {
+            contentResolver.openInputStream(uri)?.use { RouteStore.save(this, it, fileName?.substringBeforeLast('.') ?: "Route") }
+        } catch (_: Exception) { null }
+        if (route == null) { toast("No route points found in that file. Choose a .gpx route or track."); return }
+        if (!RideState.recording) RideState.route = route
+        toast(String.format(Locale.US, "Route loaded: %s, %.1f km%s", route.name, route.totalM / 1000,
+            if (RideState.recording) ". It applies from the next ride." else ""))
+    }
+
+    private companion object { const val PICK_ROUTE = 10 }
+
+    private fun buildUi(): LinearLayout {
+        debugOn = getSharedPreferences("app", 0).getBoolean("debug", true)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            // Android 15+ draws apps edge to edge, so keep clear of the status and navigation bars.
+            setOnApplyWindowInsetsListener { v, insets ->
+                val b = insets.getInsets(WindowInsets.Type.systemBars())
+                v.setPadding((12 * dp).toInt(), b.top + (8 * dp).toInt(), (12 * dp).toInt(), b.bottom + (8 * dp).toInt())
+                insets
+            }
+        }
+
+        pills = SensorPills(this)
+        root.addView(pills, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * dp).toInt()))
+        offBanner = TextView(this).apply {
+            setBackgroundColor(Zones.AMBER); setTextColor(Color.rgb(58, 38, 0))
+            textSize = 18f; gravity = android.view.Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+            visibility = View.GONE
+        }
+        root.addView(offBanner)
+
+        // Grid of six equal cells
+        hrCell = MetricView(this, MetricView.Kind.HR).apply { zoneLow = Zones.HR_LOW; zoneHigh = Zones.HR_HIGH }
+        cadCell = MetricView(this, MetricView.Kind.CADENCE).apply { zoneLow = Zones.CADENCE_LOW; zoneHigh = Zones.CADENCE_HIGH }
+        speedCell = MetricView(this, MetricView.Kind.SPEED)
+        climbCell = MetricView(this, MetricView.Kind.CLIMB)
+        timeCell = MetricView(this, MetricView.Kind.TIME)
+        distCell = MetricView(this, MetricView.Kind.DISTANCE)
+        val cells = listOf(hrCell, cadCell, speedCell, climbCell, timeCell, distCell)
+        // Double-tap to enlarge a cell (a single brush or bump on rough roads does nothing).
+        // Long-press CLIMB to hide or show its number (it is always recorded).
+        climbCell.hidden = getSharedPreferences("app", 0).getBoolean("hideClimb", false)
+        climbCell.label = if (climbCell.hidden) "CLIMB (hidden)" else "CLIMB"
+        cells.forEach { c ->
+            val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent) = true
+                override fun onDoubleTap(e: MotionEvent): Boolean { toggleFocus(c); return true }
+                override fun onLongPress(e: MotionEvent) {
+                    if (c === distCell && RideState.route != null) {
+                        distCell.northUp = !distCell.northUp
+                        distCell.label = if (distCell.northUp) "KM (N\u2191)" else "KM"
+                        distCell.invalidate()
+                        return
+                    }
+                    if (c !== climbCell) return
+                    climbCell.hidden = !climbCell.hidden
+                    getSharedPreferences("app", 0).edit().putBoolean("hideClimb", climbCell.hidden).apply()
+                    climbCell.label = if (climbCell.hidden) "CLIMB (hidden)" else "CLIMB"
+                }
+            })
+            c.setOnTouchListener { _, e -> detector.onTouchEvent(e) }
+        }
+
+        grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (pair in cells.chunked(2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { row.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)) }
+            grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        grid.addOnLayoutChangeListener { _, l, t, r, b, oL, oT, oR, oB ->
+            if (r - l != oR - oL || b - t != oB - oT) grid.post { shareSizes() }
+        }
+
+        focusHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        fun stripText(size: Float) = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = size; gravity = android.view.Gravity.CENTER
+            fontFeatureSettings = "tnum"
+        }
+        stripClimb = stripText(14f).apply { setTextColor(Color.rgb(190, 190, 190)) }
+        stripHr = stripText(22f); stripCad = stripText(22f); stripSpeed = stripText(22f)
+        focusStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(stripClimb)
+            addView(LinearLayout(context).apply {
+                listOf(stripHr, stripCad, stripSpeed).forEach {
+                    addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+            })
+        }
+        focusHolder.addView(focusStrip)
+
+        summaryContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((6 * dp).toInt(), (8 * dp).toInt(), (6 * dp).toInt(), (8 * dp).toInt())
+        }
+        val closeSummary = Button(this).apply {
+            text = "Close summary"
+            setOnClickListener { summaryClosedFor = RideState.summary?.name; update() }
+        }
+        summaryBox = ScrollView(this).apply {
+            visibility = View.GONE
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(summaryContent); addView(closeSummary)
+            })
+        }
+
+        val content = FrameLayout(this)
+        val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        content.addView(grid, full)
+        content.addView(focusHolder, FrameLayout.LayoutParams(full))
+        content.addView(summaryBox, FrameLayout.LayoutParams(full))
+        root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        progress = ProgressLine(this)
+        root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (2 * dp).toInt().coerceAtLeast(2)))
+
+        status = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 15f; setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt()) }
+        root.addView(status)
+
+        fun button(text: String, onClick: (View) -> Unit) = Button(this).apply {
+            this.text = text
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { onClick(it) }
+        }
+        startBtn = button("Start") { startRide() }
+        stopBtn = button("Stop") { stopRide() }
+        goalsBtn = button("Goals") { startActivity(Intent(this@MainActivity, GoalsActivity::class.java)) }
+        root.addView(LinearLayout(this).apply { addView(startBtn); addView(goalsBtn); addView(stopBtn) })
+
+        offRideRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LinearLayout(context).apply {
+                addView(button("Progress") { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) })
+                addView(button("Route") { routeMenu() })
+                addView(button("Share last ride") { shareLastRide() })
+            })
+            addView(LinearLayout(context).apply {
+                addView(button(if (debugOn) "Debug: on" else "Debug: off") {
+                    debugOn = !debugOn
+                    getSharedPreferences("app", 0).edit().putBoolean("debug", debugOn).apply()
+                    DebugLog.enabled = debugOn
+                    (it as Button).text = if (debugOn) "Debug: on" else "Debug: off"
+                })
+                addView(button("Pair new sensors") {
+                    BleSensors.forget(this@MainActivity)
+                    toast("Old sensors forgotten. Wake the new sensors, then tap Start: the app pairs with the first ones it finds.")
+                })
+            })
+        }
+        root.addView(offRideRows)
+        return root
+    }
+}
