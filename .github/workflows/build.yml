@@ -1,13 +1,17 @@
 # Builds the app on every change, so build errors show up on the pull request.
 # Releases: publish a GitHub Release (Releases > Draft a new release, new tag v0.15 ...)
-# and the release APK is built and attached to it. Pushing a v* tag does the same.
+# and the release APK is built, signed with the permanent release key and attached.
 # Standard GitHub-hosted runners are free for public repositories.
+#
+# Release key: repository secrets RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD,
+# RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD (Settings > Secrets and variables > Actions).
+# Without them, ordinary builds still work (debug-signed); a Release fails on purpose,
+# so no wrongly signed APK is ever published.
 name: Build
 
 on:
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
   pull_request:
   release:
     types: [ published ]
@@ -32,10 +36,34 @@ jobs:
       - name: Set up Gradle (with cache)
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Release key from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Release key found."
+          elif [ "$EVENT" = "release" ]; then
+            echo "::error::No release key in the repository secrets; refusing to publish a debug-signed APK."
+            exit 1
+          else
+            echo "No release key: release APK is debug-signed (test builds only)."
+          fi
+
       - name: Build debug and release APKs
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug assembleRelease
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
@@ -45,23 +73,23 @@ jobs:
           if-no-files-found: error
 
   release:
-    # Only for releases and version tags: attach the release APK.
-    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    # Only when a GitHub Release is published: attach the signed release APK.
+    if: github.event_name == 'release'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: apks-${{ github.sha }}
           path: apks
       - name: Name the APK after the version
-        run: |
-          tag="${{ github.event.release.tag_name || github.ref_name }}"
-          mv apks/release/*.apk "apks/open-bike-ride-${tag}.apk"
+        run: mv apks/release/*.apk "apks/open-bike-ride-${TAG}.apk"
       - name: Attach to the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          tag_name: ${{ env.TAG }}
           files: apks/open-bike-ride-*.apk

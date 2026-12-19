@@ -3,6 +3,21 @@ plugins {
     id("com.android.application")
 }
 
+// Release signing key: one permanent key, so every release installs over the last one.
+// On GitHub Actions it comes from repository secrets (environment variables); on your own
+// computer from keystore.properties in the project folder. Neither is ever committed
+// (.gitignore). Without a key, release builds fall back to the debug key (fine for testing,
+// but such APKs don't install over properly signed ones).
+val keystoreProps = java.util.Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+val releaseStorePath = signingValue("RELEASE_STORE_FILE", "storeFile")
+val releaseStoreFile = releaseStorePath?.let { p -> File(p).let { if (it.isAbsolute) it else rootProject.file(p) } }
+val hasReleaseKey = releaseStoreFile?.exists() == true
+
 android {
     namespace = "io.github.zeevdor.openbikeride"
     compileSdk = 37
@@ -14,14 +29,24 @@ android {
         versionCode = 24
         versionName = "0.15"
     }
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = signingValue("RELEASE_STORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("RELEASE_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("RELEASE_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
             // Smallest app: strip unused code and resources.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signed with the debug key so it installs straight from Android Studio.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

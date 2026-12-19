@@ -69,6 +69,22 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 - Speed needs precise location. If you chose "approximate", turn on precise location for the app.
 - Climbing angle needs a few seconds of riding before it shows, and smooths out short bumps.
 
+## Release signing (maintainers)
+
+Release APKs are signed with one permanent key, so each version installs over the previous one (and the same key serves as the Google Play upload key). The key is never in this repository:
+
+- GitHub Actions reads it from repository secrets: `RELEASE_KEYSTORE_BASE64` (the .jks file, base64-encoded), `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`.
+- On your own computer, put a `keystore.properties` file in the project folder (it is git-ignored):
+
+```
+storeFile=/path/to/open-bike-ride-release.jks
+storePassword=...
+keyAlias=openbikeride
+keyPassword=...
+```
+
+Keep the .jks file and its passwords backed up somewhere safe. Without the key, a new version can't install over the old one.
+
 ## Changes
 
 See [CHANGELOG.md](CHANGELOG.md).
