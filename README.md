@@ -3,3 +3,75 @@ this project is a Personal bike riding app starting with pixel 7, fitbit air, an
 the project will be based on the initial work I already did with AI coders - "RideCadence" now at version V0.13.1.
 
 Zeev
+
+---
+
+## Open Bike Ride
+
+A personal, open-source (GPL-3.0) Android bike-ride app, built for fun-first riding with steady improvement. It uses only open Bluetooth standards, so it works with any standard heart rate and speed/cadence sensor, not one vendor's. It works offline and keeps your data on your phone.
+
+Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a Magene S3+ (cadence). The code still uses the working name RideCadence; it is renamed to Open Bike Ride in version 0.15.
+
+**What it does**
+
+- Live ride screen: heart rate, cadence, speed, climb with elevation, time, distance, with zone colours, trend arrows and sensor status.
+- Goals per ride (distance, moving time, out and back, time in heart rate zone, time at a cadence, climbing), saved sets.
+- Route reference from a GPX file: how close you are to the planned route, off-route warning.
+- Visual ride summary and a Progress screen with weekly trends and the build-up toward a 65 km ride.
+- Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/RideCadence.
+
+**Download**
+
+Each version tag has a Release with the APK. Every change also builds an APK, downloadable from the Actions tab.
+
+## Build and use
+
+### 1. Install on your phone (once)
+
+1. Install Android Studio on your computer (free, developer.android.com/studio).
+2. Get the code: in Android Studio, File > New > Project from Version Control, URL `https://github.com/zeevdor/open-bike-ride` (or download the repository as a ZIP from GitHub and open the folder). Let it finish syncing; the first time it downloads what it needs.
+   Or skip building: install the APK from the latest Release.
+3. On the Pixel: Settings > About phone > tap "Build number" 7 times. Then Settings > System > Developer options > turn on "USB debugging".
+4. Connect the phone with a USB cable, accept the prompt on the phone.
+5. For the small, optimized version: View > Tool Windows > Build Variants, set "app" to **release**.
+6. In Android Studio pick your Pixel at the top and press the green Run button.
+
+If Android Studio offers to upgrade Gradle or plugin versions, accept.
+
+### 2. Prepare the sensors
+
+- Magene S3+: mount it on the crank arm and make sure it is in cadence mode. Spin the crank to wake it.
+- Fitbit Air: in the Google Health app, Connections > your Air > Share heart rate. The Air has to be in sharing mode for the app to see it.
+- The first time you open Ride Cadence it asks for Bluetooth, location, notifications and Health Connect. Allow all.
+
+### 3. Let Google Health read the cadence
+
+Google Health app > Connections > Partner apps > Manage Health Connect. Make sure Google Health is allowed to read exercise / cadence data.
+
+### 4. A ride
+
+1. Start a bike workout in Google Health as usual (it records the workout and heart rate).
+2. Open Ride Cadence, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
+3. Ride. The screen stays on.
+4. At the end tap Stop in Ride Cadence, then end the workout in Google Health.
+5. Each ride is saved as a CSV file in Downloads/RideCadence (open it with the Files app). "Share last ride" sends it anywhere, for example to me for analysis.
+
+### Notes
+
+- Built but not yet tested on a real phone. Expect a round or two of small fixes.
+- If the Fitbit Air never connects, its live sharing may not work with this app while Google Health is also using it. A Bluetooth chest strap is the fallback, the app reads it with no changes.
+- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Ride Cadence (exercise).
+- Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. To change sensors, tap "Pair new sensors" (it is hidden during a ride). Pair at home, not at a group ride.
+- The app connects to one speed/cadence sensor. If that S3+ is switched to speed mode, it uses it for speed (and you lose cadence). Two S3+ at once is not supported yet. Wheel size is set in RideService.kt (WHEEL_CIRCUMFERENCE_M), now 2.30 m for a 29x2.25 front tyre. Measure one roll-out for best accuracy.
+- Stop needs two taps within 3 seconds, so a bump can't end the ride.
+- The screen stays on only while recording.
+- Speed needs precise location. If you chose "approximate", turn on precise location for the app.
+- Climbing angle needs a few seconds of riding before it shows, and smooths out short bumps.
+
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+GNU General Public License v3.0, see [LICENSE](LICENSE).
