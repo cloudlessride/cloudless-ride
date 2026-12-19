@@ -73,7 +73,7 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 
 Release APKs are signed with one permanent key, so each version installs over the previous one (and the same key serves as the Google Play upload key). The key is never in this repository:
 
-- GitHub Actions reads it from repository secrets: `RELEASE_KEYSTORE_BASE64` (the .jks file, base64-encoded), `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`.
+- GitHub Actions reads it from the protected environment `release` (Settings > Environments): secrets `RELEASE_KEYSTORE_BASE64` (the .jks file, base64-encoded), `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`. The environment allows only `v*` tags and needs the owner's approval, and only the release job uses it, so ordinary and pull-request builds never see the key.
 - On your own computer, put a `keystore.properties` file in the project folder (it is git-ignored):
 
 ```
