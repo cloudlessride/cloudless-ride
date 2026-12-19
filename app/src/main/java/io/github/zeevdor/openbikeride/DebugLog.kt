@@ -12,7 +12,7 @@ import java.util.Locale
 object DebugLog {
     private val lines = ArrayDeque<String>()
     /** Off: nothing is logged, kept or saved. Set from the Debug switch. */
-    @Volatile var enabled = true
+    @Volatile var enabled = false   // off unless the Debug switch is on
     private var t0 = SystemClock.elapsedRealtime()
 
     fun reset() = synchronized(lines) { lines.clear(); t0 = SystemClock.elapsedRealtime() }

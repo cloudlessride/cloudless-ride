@@ -444,7 +444,7 @@ class MainActivity : Activity() {
     private companion object { const val PICK_ROUTE = 10 }
 
     private fun buildUi(): LinearLayout {
-        debugOn = getSharedPreferences("app", 0).getBoolean("debug", true)
+        debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)

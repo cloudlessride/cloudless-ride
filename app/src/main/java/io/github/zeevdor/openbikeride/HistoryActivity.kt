@@ -83,8 +83,10 @@ class HistoryActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 render(rides)
                 val msg = if (r == null) "Import failed." else
-                    "Imported ${r.copied}" + (if (r.skipped > 0) ", ${r.skipped} already here" else "") +
-                    (if (r.notRides > 0) ", ${r.notRides} not ride files" else "") + "."
+                    "Imported ${r.copied}, ${r.addedToProgress} added to Progress" +
+                    (if (r.skipped > 0) ", ${r.skipped} already here" else "") +
+                    (if (r.notRides > 0) ", ${r.notRides} not ride files" else "") +
+                    (if (r.copied > r.addedToProgress) ". Rides under a minute or with gaps aren't listed." else ".")
                 android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
             }
         }.start()

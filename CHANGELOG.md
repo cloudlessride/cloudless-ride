@@ -9,6 +9,10 @@ Newest first. Versions up to 0.14 were called RideCadence.
 - Progress: "Import rides from files" copies ride CSVs (for example from Downloads/RideCadence) into the app, so they appear in Progress and open as summaries.
 - New About screen: version, GPL-3.0 notice, links to the source code, license and privacy text.
 - Releases: publishing a GitHub Release now builds and attaches the APK automatically.
+- Import also picks up renamed ride files; it checks each file's first line before copying, streams the copy, and reports how many rides were added to Progress.
+- Privacy screen: scrolls, has a Back button and keeps clear of the status bar.
+- Links in About don't crash on a phone without a browser.
+- Debug is now off by default (no Bluetooth log on screen, no debug file per ride).
 
 ## Version 0.14: moved to GitHub
 

@@ -41,16 +41,20 @@ class AboutActivity : Activity() {
             "and keeps your data on your phone.", 15f, Color.LTGRAY)
         text("Free software: you can use, study, share and change it under the GNU General Public License, " +
             "version 3 (GPL-3.0). It comes with no warranty.", 15f, Color.LTGRAY)
-        text("Source code: github.com/zeevdor/open-bike-ride", 15f, Zones.BLUE).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPO)))
-        }
-        text("License text", 15f, Zones.BLUE).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$REPO/blob/main/LICENSE")))
-        }
+        text("Source code: github.com/zeevdor/open-bike-ride", 15f, Zones.BLUE).setOnClickListener { open(REPO) }
+        text("License text", 15f, Zones.BLUE).setOnClickListener { open("$REPO/blob/main/LICENSE") }
         text("Privacy", 15f, Zones.BLUE).setOnClickListener {
             startActivity(Intent(this, PrivacyPolicyActivity::class.java))
         }
         text("Made by zeevdor, with AI coding help.", 13f, Color.GRAY)
+    }
+
+    /** Opens a link in the browser; a phone without one just gets a note instead of a crash. */
+    private fun open(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, "No browser found. The address is $url", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private companion object { const val REPO = "https://github.com/zeevdor/open-bike-ride" }

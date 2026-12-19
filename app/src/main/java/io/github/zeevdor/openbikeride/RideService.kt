@@ -93,7 +93,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             recording = true; heartRate = null; this.cadence = null; speedKmh = null
             gradePct = null; distanceM = 0.0; elapsedS = 0; message = "Recording"
         }
-        DebugLog.enabled = getSharedPreferences("app", 0).getBoolean("debug", true)
+        DebugLog.enabled = getSharedPreferences("app", 0).getBoolean("debug", false)
         DebugLog.reset()
         DebugLog.add("Open Bike Ride ${AppInfo.version(this)}, Android ${android.os.Build.VERSION.RELEASE}")
         rideName = "ride_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))

@@ -56,11 +56,10 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 2. Open Open Bike Ride, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
 3. Ride. The screen stays on.
 4. At the end tap Stop in Open Bike Ride, then end the workout in Google Health.
-5. Each ride is saved as a CSV file in Downloads/OpenBikeRide (open it with the Files app). "Share last ride" sends it anywhere, for example to me for analysis.
+5. Each ride is saved as a CSV file in Downloads/OpenBikeRide (open it with the Files app). "Share last ride" sends it anywhere you choose.
 
 ### Notes
 
-- Built but not yet tested on a real phone. Expect a round or two of small fixes.
 - If the Fitbit Air never connects, its live sharing may not work with this app while Google Health is also using it. A Bluetooth chest strap is the fallback, the app reads it with no changes.
 - Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Open Bike Ride (exercise).
 - Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. To change sensors, tap "Pair new sensors" (it is hidden during a ride). Pair at home, not at a group ride.
