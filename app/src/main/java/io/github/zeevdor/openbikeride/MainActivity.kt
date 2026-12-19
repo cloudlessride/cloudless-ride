@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.Manifest
 import android.app.Activity
@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         if (requestCode == 1) {
             val blocked = missingPermissions().filter { !shouldShowRequestPermissionRationale(it) }
             if (blocked.isNotEmpty())
-                toast("Some permissions are blocked. Allow Nearby devices, Location (precise) and Notifications in Settings > Apps > Ride Cadence.")
+                toast("Some permissions are blocked. Allow Nearby devices, Location (precise) and Notifications in Settings > Apps > Open Bike Ride.")
             askHealthConnect()
         }
         if (requestCode == 2 && !HealthConnectWriter.hasPermission(this))
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
         val missing = missingPermissions()
         if (missing.isNotEmpty()) { requestPermissions(missing, 1); return }
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-            return toast("Speed needs precise location: Settings > Apps > Ride Cadence > Location > Use precise location.")
+            return toast("Speed needs precise location: Settings > Apps > Open Bike Ride > Location > Use precise location.")
         reloadHistory()
         startForegroundService(Intent(this, RideService::class.java).setAction(RideService.ACTION_START))
     }
@@ -581,6 +581,7 @@ class MainActivity : Activity() {
                     DebugLog.enabled = debugOn
                     (it as Button).text = if (debugOn) "Debug: on" else "Debug: off"
                 })
+                addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
                 addView(button("Pair new sensors") {
                     BleSensors.forget(this@MainActivity)
                     toast("Old sensors forgotten. Wake the new sensors, then tap Start: the app pairs with the first ones it finds.")

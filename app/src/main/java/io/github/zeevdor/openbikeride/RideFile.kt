@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.content.ContentValues
 import android.content.Context
@@ -10,7 +10,7 @@ import java.io.IOException
 import java.io.OutputStreamWriter
 
 /**
- * The ride is written straight to Downloads/RideCadence as it happens, so nothing is
+ * The ride is written straight to Downloads/OpenBikeRide as it happens, so nothing is
  * kept in memory and a crash loses at most the last minute. You can also open the
  * files directly with the Files app, no sharing needed.
  */
@@ -22,7 +22,7 @@ class RideFile(ctx: Context, name: String, mime: String = "text/csv") {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/RideCadence")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide")
         }
         val resolver = ctx.contentResolver
         uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)

@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.example.ridecadence"
+    namespace = "io.github.zeevdor.openbikeride"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.ridecadence"
+        applicationId = "io.github.zeevdor.openbikeride"
         minSdk = 34          // Android 14+: Health Connect is part of the system
         targetSdk = 37       // Android 17
-        versionCode = 23
-        versionName = "0.14"
+        versionCode = 24
+        versionName = "0.15"
     }
     buildTypes {
         release {

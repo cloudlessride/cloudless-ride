@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.app.Activity
 import android.content.Context
@@ -55,6 +55,41 @@ class HistoryActivity : Activity() {
 
     private var showAll = false
 
+    /** Pick ride CSVs, for example from Downloads/RideCadence of the earlier app. */
+    private fun pickRides() {
+        val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(pick, PICK_RIDES)
+    }
+
+    @Deprecated("Plain Activity result, no library needed")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_RIDES || resultCode != RESULT_OK || data == null) return
+        val uris = mutableListOf<android.net.Uri>()
+        data.clipData?.let { c -> for (i in 0 until c.itemCount) uris.add(c.getItemAt(i).uri) }
+        if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        body.removeAllViews()
+        text("Importing ${uris.size} file(s)...", 15f)
+        Thread {
+            val r = try { RideImporter.import(this, uris) } catch (_: Exception) { null }
+            val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                render(rides)
+                val msg = if (r == null) "Import failed." else
+                    "Imported ${r.copied}" + (if (r.skipped > 0) ", ${r.skipped} already here" else "") +
+                    (if (r.notRides > 0) ", ${r.notRides} not ride files" else "") + "."
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
     private fun text(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false, mono: Boolean = false,
                      into: LinearLayout = body) =
         TextView(this).apply {
@@ -79,6 +114,10 @@ class HistoryActivity : Activity() {
         }
         text("PROGRESS", 22f, bold = true)
         text(AppInfo.version(this), 12f, Color.GRAY)
+        text("Import rides from files", 15f, Zones.BLUE).apply {
+            setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+            setOnClickListener { pickRides() }
+        }
 
         if (rides.isEmpty()) {
             text("No complete rides yet. After your next ride, it shows up here.", 16f)
@@ -167,6 +206,9 @@ class HistoryActivity : Activity() {
         }
     }
 }
+
+/** Shared by the import picker in HistoryActivity. */
+private const val PICK_RIDES = 21
 
 data class WeekBar(val label: String, val totalKm: Double, val longestKm: Double)
 

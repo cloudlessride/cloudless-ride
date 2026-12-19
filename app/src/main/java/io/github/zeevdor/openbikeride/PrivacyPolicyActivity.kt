@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.app.Activity
 import android.graphics.Color
@@ -14,10 +14,10 @@ class PrivacyPolicyActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             setTextColor(Color.WHITE)
             textSize = 16f
-            text = "Ride Cadence privacy\n\n" +
+            text = "Open Bike Ride privacy\n\n" +
                 "This app reads your bike cadence sensor, heart rate broadcast, GPS and barometer during a ride. " +
                 "It writes cadence readings to Health Connect on this phone and saves each ride as a CSV file " +
-                "in Downloads/RideCadence on this phone. It sends nothing to the internet and shares nothing unless you tap " +
+                "in Downloads/OpenBikeRide on this phone. It sends nothing to the internet and shares nothing unless you tap " +
                 "\"Share last ride\"."
         })
     }

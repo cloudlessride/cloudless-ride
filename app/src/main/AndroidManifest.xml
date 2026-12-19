@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
 
     <application
-        android:label="Ride Cadence"
+        android:label="Open Bike Ride"
         android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
@@ -31,6 +31,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".RideDetailActivity"

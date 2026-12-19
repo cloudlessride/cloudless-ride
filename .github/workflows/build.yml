@@ -1,5 +1,6 @@
 # Builds the app on every change, so build errors show up on the pull request.
-# Version tags (v0.14, v0.15, ...) also get a GitHub Release with the APK attached.
+# Releases: publish a GitHub Release (Releases > Draft a new release, new tag v0.15 ...)
+# and the release APK is built and attached to it. Pushing a v* tag does the same.
 # Standard GitHub-hosted runners are free for public repositories.
 name: Build
 
@@ -8,6 +9,8 @@ on:
     branches: [ main ]
     tags: [ 'v*' ]
   pull_request:
+  release:
+    types: [ published ]
   workflow_dispatch:
 
 permissions:
@@ -42,8 +45,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    # Only for version tags: attach the release APK to a GitHub Release.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Only for releases and version tags: attach the release APK.
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -53,8 +56,12 @@ jobs:
         with:
           name: apks-${{ github.sha }}
           path: apks
-      - name: Create release
+      - name: Name the APK after the version
+        run: |
+          tag="${{ github.event.release.tag_name || github.ref_name }}"
+          mv apks/release/*.apk "apks/open-bike-ride-${tag}.apk"
+      - name: Attach to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: apks/release/*.apk
-          generate_release_notes: true
+          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          files: apks/open-bike-ride-*.apk

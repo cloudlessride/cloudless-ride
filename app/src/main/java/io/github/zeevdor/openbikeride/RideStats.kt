@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.content.ContentUris
 import android.content.Context
@@ -92,7 +92,7 @@ class RideStats(val name: String, val startMs: Long) {
 
 /**
  * All rides, newest last. Kept in the app's private storage as one short line per ride.
- * Ride files already in Downloads/RideCadence are added the first time History opens.
+ * Ride files already in Downloads/OpenBikeRide are added the first time History opens.
  */
 object HistoryStore {
     private fun file(ctx: Context) = File(ctx.filesDir, "history.csv")

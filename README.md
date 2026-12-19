@@ -10,7 +10,7 @@ Zeev
 
 A personal, open-source (GPL-3.0) Android bike-ride app, built for fun-first riding with steady improvement. It uses only open Bluetooth standards, so it works with any standard heart rate and speed/cadence sensor, not one vendor's. It works offline and keeps your data on your phone.
 
-Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a Magene S3+ (cadence). The code still uses the working name RideCadence; it is renamed to Open Bike Ride in version 0.15.
+Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a Magene S3+ (cadence). It started as "RideCadence" (versions up to 0.14, see old-versions/).
 
 **What it does**
 
@@ -18,11 +18,13 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 - Goals per ride (distance, moving time, out and back, time in heart rate zone, time at a cadence, climbing), saved sets.
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
 - Visual ride summary and a Progress screen with weekly trends and the build-up toward a 65 km ride.
-- Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/RideCadence.
+- Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/OpenBikeRide.
 
 **Download**
 
-Each version tag has a Release with the APK. Every change also builds an APK, downloadable from the Actions tab.
+Each Release has the APK attached. Every change also builds an APK, downloadable from the Actions tab.
+
+**Coming from RideCadence?** Open Bike Ride installs as a new app next to it. In Progress, tap "Import rides from files" and pick the CSV files in Downloads/RideCadence to bring your rides over. Goals and goal sets need setting again; sensors pair again on the first Start. Then you can uninstall RideCadence.
 
 ## Build and use
 
@@ -42,7 +44,7 @@ If Android Studio offers to upgrade Gradle or plugin versions, accept.
 
 - Magene S3+: mount it on the crank arm and make sure it is in cadence mode. Spin the crank to wake it.
 - Fitbit Air: in the Google Health app, Connections > your Air > Share heart rate. The Air has to be in sharing mode for the app to see it.
-- The first time you open Ride Cadence it asks for Bluetooth, location, notifications and Health Connect. Allow all.
+- The first time you open Open Bike Ride it asks for Bluetooth, location, notifications and Health Connect. Allow all.
 
 ### 3. Let Google Health read the cadence
 
@@ -51,16 +53,16 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 ### 4. A ride
 
 1. Start a bike workout in Google Health as usual (it records the workout and heart rate).
-2. Open Ride Cadence, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
+2. Open Open Bike Ride, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
 3. Ride. The screen stays on.
-4. At the end tap Stop in Ride Cadence, then end the workout in Google Health.
-5. Each ride is saved as a CSV file in Downloads/RideCadence (open it with the Files app). "Share last ride" sends it anywhere, for example to me for analysis.
+4. At the end tap Stop in Open Bike Ride, then end the workout in Google Health.
+5. Each ride is saved as a CSV file in Downloads/OpenBikeRide (open it with the Files app). "Share last ride" sends it anywhere, for example to me for analysis.
 
 ### Notes
 
 - Built but not yet tested on a real phone. Expect a round or two of small fixes.
 - If the Fitbit Air never connects, its live sharing may not work with this app while Google Health is also using it. A Bluetooth chest strap is the fallback, the app reads it with no changes.
-- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Ride Cadence (exercise).
+- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Open Bike Ride (exercise).
 - Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. To change sensors, tap "Pair new sensors" (it is hidden during a ride). Pair at home, not at a group ride.
 - The app connects to one speed/cadence sensor. If that S3+ is switched to speed mode, it uses it for speed (and you lose cadence). Two S3+ at once is not supported yet. Wheel size is set in RideService.kt (WHEEL_CIRCUMFERENCE_M), now 2.30 m for a 29x2.25 front tyre. Measure one roll-out for best accuracy.
 - Stop needs two taps within 3 seconds, so a bump can't end the ride.
