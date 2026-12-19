@@ -281,6 +281,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         getSystemService(LocationManager::class.java).removeUpdates(this)
         getSystemService(SensorManager::class.java).unregisterListener(this)
         RideState.hrStatus = "off"; RideState.cscStatus = "off"
+        RideState.gpsAccuracyM = null   // GPS is off after Stop: grey, not a stale fix or "GPS lost"
     }
 
     override fun onDestroy() {
@@ -309,6 +310,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         if (kind == BleSensors.HR) RideState.hrBattery = percent else RideState.cscBattery = percent
     }
     override fun onLocationChanged(location: Location) {
+        if (location.hasAccuracy()) RideState.gpsFix(location.accuracy)
         // Speed measured by the GPS chip itself (Doppler), quicker than position differences.
         // Readings the chip itself marks as unreliable are skipped.
         val reliable = !location.hasSpeedAccuracy() || location.speedAccuracyMetersPerSecond < 1.5f

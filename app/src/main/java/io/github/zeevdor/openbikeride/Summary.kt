@@ -200,7 +200,7 @@ object SummaryBuilder {
             }
             if ((0 until series.size).count { !series.lat[it].isNaN() } > 3) {
                 section("YOUR TRACK")
-                root.addView(TrackView(ctx, series), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (150 * dp).toInt()))
+                root.addView(TrackView(ctx, series), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (200 * dp).toInt()))
             }
         }
 
@@ -337,7 +337,7 @@ class AreaChart(ctx: Context, private val s: RideSeries) : View(ctx) {
     }
 }
 
-/** Your track, north up, start marked with a ring. */
+/** Your track, north up: start ring, finish square, N marker and a scale bar. */
 class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
     private val dp = resources.displayMetrics.density
     private val bg = Paint().apply { color = Color.rgb(12, 12, 12) }
@@ -345,7 +345,10 @@ class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
         style = Paint.Style.STROKE; color = Color.rgb(176, 176, 176); strokeWidth = 2 * dp
         strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
     }
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(138, 138, 138); strokeWidth = 1.5f * dp }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(160, 160, 160); strokeWidth = 1.5f * dp }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(150, 150, 150); textSize = 11 * dp; fontFeatureSettings = "tnum" }
+    private val scaleP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(150, 150, 150); strokeWidth = 1.5f * dp }
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         c.drawRoundRect(0f, 0f, w, h, 8 * dp, 8 * dp, bg)
@@ -355,13 +358,43 @@ class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
         val xs = idx.map { ((s.lon[it] - s.lon[idx[0]]) * k * 111_320).toFloat() }
         val ys = idx.map { ((s.lat[it] - lat0) * 110_540).toFloat() }
         val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
-        val pad = 12 * dp
-        val sc = min((w - 2 * pad) / max(50f, maxX - minX), (h - 2 * pad) / max(50f, maxY - minY))
-        val ox = (w - (maxX - minX) * sc) / 2; val oy = (h - (maxY - minY) * sc) / 2
+        // Room for the N marker at the top and the scale bar at the bottom.
+        val padX = 14 * dp; val padTop = 26 * dp; val padBottom = 28 * dp
+        val sc = min((w - 2 * padX) / max(50f, maxX - minX), (h - padTop - padBottom) / max(50f, maxY - minY))
+        val ox = (w - (maxX - minX) * sc) / 2
+        val oy = padBottom + ((h - padTop - padBottom) - (maxY - minY) * sc) / 2
         fun px(x: Float) = ox + (x - minX) * sc
         fun py(y: Float) = h - (oy + (y - minY) * sc)
         val p = Path().apply { moveTo(px(xs[0]), py(ys[0])); for (i in 1 until xs.size) lineTo(px(xs[i]), py(ys[i])) }
         c.drawPath(p, line)
-        c.drawCircle(px(xs[0]), py(ys[0]), 4 * dp, ring)
+
+        // Start: ring. Finish: square (drawn after, so a loop shows both).
+        c.drawCircle(px(xs[0]), py(ys[0]), 4.5f * dp, mark)
+        val ex = px(xs.last()); val ey = py(ys.last()); val r = 3.5f * dp
+        c.drawRect(ex - r, ey - r, ex + r, ey + r, mark)
+
+        // North marker, top right
+        txt.textAlign = Paint.Align.CENTER
+        val nx = w - 16 * dp; val ny = 8 * dp
+        val arrow = Path().apply { moveTo(nx, ny); lineTo(nx - 4 * dp, ny + 8 * dp); lineTo(nx + 4 * dp, ny + 8 * dp); close() }
+        c.drawPath(arrow, scaleP)
+        c.drawText("N", nx, ny + 19 * dp, txt)
+
+        // Scale bar, bottom left: a round distance of at most about a third of the width
+        val metresPerPx = 1f / sc
+        val maxM = (w * 0.33f) * metresPerPx
+        val nice = floatArrayOf(10f, 20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f, 50000f)
+        val m = nice.lastOrNull { it <= maxM } ?: nice[0]
+        val barW = m * sc
+        val bx = 12 * dp; val by = h - 12 * dp
+        c.drawLine(bx, by, bx + barW, by, scaleP)
+        c.drawLine(bx, by - 4 * dp, bx, by + 1 * dp, scaleP)
+        c.drawLine(bx + barW, by - 4 * dp, bx + barW, by + 1 * dp, scaleP)
+        txt.textAlign = Paint.Align.LEFT
+        c.drawText(if (m >= 1000) "${(m / 1000).toInt()} km" else "${m.toInt()} m", bx + barW + 6 * dp, by + 3 * dp, txt)
+
+        // Key, bottom right
+        txt.textAlign = Paint.Align.RIGHT
+        c.drawText("\u25CB start   \u25A1 finish", w - 10 * dp, by + 3 * dp, txt)
     }
 }

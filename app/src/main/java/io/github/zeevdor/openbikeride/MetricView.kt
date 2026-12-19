@@ -304,6 +304,7 @@ class SensorPills(ctx: Context) : View(ctx) {
     private val dp = resources.displayMetrics.density
     var hrState = State.OFF; var cadState = State.OFF
     var cadBattery: Int? = null; var hrBattery: Int? = null
+    var gpsState = State.OFF; var gpsLabel = "GPS"
     var rightText = ""
     enum class State(val color: Int) {
         OK(Color.rgb(76, 175, 80)), WAIT(Color.rgb(255, 179, 0)), BAD(Color.rgb(229, 57, 53)), OFF(Color.rgb(90, 90, 90))
@@ -329,7 +330,9 @@ class SensorPills(ctx: Context) : View(ctx) {
         }
         pill("HR", hrState, hrBattery)
         pill("CAD", cadState, cadBattery)
-        if (rightText.isNotEmpty()) {
+        pill(gpsLabel, gpsState, null)
+        // The right-hand text only if it fits beside the pills.
+        if (rightText.isNotEmpty() && x + text.measureText(rightText) + 4 * dp < width) {
             text.textAlign = Paint.Align.RIGHT
             c.drawText(rightText, width - 2 * dp, cy + 4.5f * dp, text)
             text.textAlign = Paint.Align.LEFT
@@ -337,6 +340,19 @@ class SensorPills(ctx: Context) : View(ctx) {
     }
 
     companion object {
+        /**
+         * GPS light from the latest fix: green within 10 m, amber 10 to 25 m,
+         * red worse than 25 m or no fix for 5 s, amber while searching, grey when GPS is off.
+         */
+        fun gpsState(accuracyM: Float?, ageMs: Long, active: Boolean): State = when {
+            !active -> State.OFF
+            accuracyM == null -> State.WAIT   // searching
+            ageMs > 5000 -> State.BAD
+            accuracyM <= 10f -> State.OK
+            accuracyM <= 25f -> State.WAIT
+            else -> State.BAD
+        }
+
         fun stateOf(status: String) = when {
             status == "connected" -> State.OK
             status == "off" -> State.OFF

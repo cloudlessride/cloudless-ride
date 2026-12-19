@@ -2,6 +2,13 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.16: GPS light, clearer track
+
+- GPS pill next to HR and CAD: green within 10 m, amber 10 to 25 m, red worse than 25 m or no fix for 5 s, grey off. It shows the accuracy, e.g. "GPS ±6 m" (Android's estimate: your true position is within that distance about two times in three).
+- GPS warms up as soon as the ride screen is open, so you can wait for green before tapping Start. It stops when you leave the screen; the ride takes over at Start.
+- Ride summary track: taller, with an N marker, a finish square next to the start ring, and a scale bar.
+- The goal or version text at the top right is only shown when it fits beside the pills.
+
 ## Version 0.15: Open Bike Ride
 
 - Renamed to **Open Bike Ride**. New package name `io.github.zeevdor.openbikeride`, ready for Google Play.

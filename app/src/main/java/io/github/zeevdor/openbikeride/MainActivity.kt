@@ -121,15 +121,50 @@ class MainActivity : Activity() {
             toast("No Health Connect permission: cadence stays in the CSV. You can allow it later in Settings > Health Connect.")
     }
 
+    // GPS warm-up: while this screen is open before a ride, GPS runs so the light can turn
+    // green before you start. It stops when you leave the screen; the ride takes over at Start.
+    private var gpsWarmup = false
+    private var resumed = false
+    private val warmupListener = android.location.LocationListener { loc ->
+        if (loc.hasAccuracy()) RideState.gpsFix(loc.accuracy)
+    }
+
+    private fun startGpsWarmup() {
+        if (gpsWarmup || RideState.recording) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val request = android.location.LocationRequest.Builder(1000L)
+            .setQuality(android.location.LocationRequest.QUALITY_HIGH_ACCURACY).build()
+        try {
+            getSystemService(android.location.LocationManager::class.java)
+                .requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, request, mainExecutor, warmupListener)
+            gpsWarmup = true
+        } catch (_: Exception) {}
+    }
+
+    private fun stopGpsWarmup() {
+        if (!gpsWarmup) return
+        try { getSystemService(android.location.LocationManager::class.java).removeUpdates(warmupListener) } catch (_: Exception) {}
+        gpsWarmup = false
+    }
+
     override fun onResume() {
         super.onResume()
+        resumed = true
+        startGpsWarmup()
         if (!RideState.recording) RideState.route = RouteStore.load(this)
         val gs = GoalStore.current(this)
         goalsBtn.text = if (gs.active.isEmpty()) "Goals: none" else "Goals: ${gs.active.size}"
         reloadHistory()
         handler.post(refresh)
     }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(refresh) }
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        handler.removeCallbacks(refresh)
+        stopGpsWarmup()
+        // A fix from before leaving would show as "GPS lost" on return; start fresh instead.
+        if (!RideState.recording) RideState.gpsAccuracyM = null
+    }
 
     private fun reloadHistory() {
         history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
@@ -206,6 +241,22 @@ class MainActivity : Activity() {
         pills.cadState = SensorPills.stateOf(s.cscStatus)
         pills.hrBattery = s.hrBattery
         pills.cadBattery = s.cscBattery
+        // GPS warm-up only on the ready-to-ride screen: never during a ride (the service runs
+        // GPS then; this also closes the gap right after Start), and not while the summary shows.
+        // Decided before the GPS pill is drawn, so the pill shows this tick's state.
+        val summaryShowing = !riding && s.summary != null && summaryClosedFor != s.summary?.name
+        if (riding || summaryShowing) stopGpsWarmup()
+        else if (resumed && !gpsWarmup) startGpsWarmup()
+        val acc = s.gpsAccuracyM
+        val age = now - s.gpsFixAt
+        val gpsActive = gpsWarmup || riding
+        pills.gpsState = SensorPills.gpsState(acc, age, gpsActive)
+        pills.gpsLabel = when {
+            !gpsActive -> "GPS off"
+            acc == null -> "GPS \u2026"
+            age > 5000 -> "GPS lost"
+            else -> "GPS \u00B1${acc.toInt()} m"
+        }
         pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: "plan $goalKm km")
                           else AppInfo.version(this)
         pills.refresh()
@@ -330,6 +381,7 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             return toast("Speed needs precise location: Settings > Apps > Open Bike Ride > Location > Use precise location.")
         reloadHistory()
+        stopGpsWarmup()   // the ride service runs GPS from here on
         startForegroundService(Intent(this, RideService::class.java).setAction(RideService.ACTION_START))
     }
 

@@ -9,6 +9,11 @@ object RideState {
     @Volatile var speedSource = ""
     @Volatile var gradePct: Double? = null
     @Volatile var elevationM: Double? = null
+    /** Latest GPS fix: accuracy in metres (Android's estimate, about 68% confidence) and when. */
+    @Volatile var gpsAccuracyM: Float? = null
+    @Volatile var gpsFixAt = 0L            // elapsedRealtime
+    /** Called with every GPS fix, from the ride service or the pre-ride warm-up. */
+    fun gpsFix(accuracyM: Float) { gpsAccuracyM = accuracyM; gpsFixAt = android.os.SystemClock.elapsedRealtime() }
 
     // Route reference (only when a route is loaded). All in the route's metres.
     @Volatile var route: Route? = null
