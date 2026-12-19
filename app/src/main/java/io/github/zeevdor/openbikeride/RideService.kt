@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -93,13 +93,13 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             recording = true; heartRate = null; this.cadence = null; speedKmh = null
             gradePct = null; distanceM = 0.0; elapsedS = 0; message = "Recording"
         }
-        DebugLog.enabled = getSharedPreferences("app", 0).getBoolean("debug", true)
+        DebugLog.enabled = getSharedPreferences("app", 0).getBoolean("debug", false)
         DebugLog.reset()
-        DebugLog.add("Ride Cadence ${AppInfo.version(this)}, Android ${android.os.Build.VERSION.RELEASE}")
+        DebugLog.add("Open Bike Ride ${AppInfo.version(this)}, Android ${android.os.Build.VERSION.RELEASE}")
         rideName = "ride_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))
         val name = "$rideName.csv"
         file = try { RideFile(this, name) } catch (e: Exception) { DebugLog.add("CSV file failed: ${e.message}"); null }
-        DebugLog.add(if (file != null) "recording to Downloads/RideCadence/$name" else "recording WITHOUT a file")
+        DebugLog.add(if (file != null) "recording to Downloads/OpenBikeRide/$name" else "recording WITHOUT a file")
         file?.line("time,elapsed_s,heart_rate,cadence_rpm,speed_kmh,speed_source,distance_m,altitude_m,grade_pct,lat,lon,elevation_m")
         getSharedPreferences("app", 0).edit().putString("lastRide", file?.uri?.toString()).apply()
 
@@ -240,7 +240,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         file?.flush()   // a last write error shows up here, not hidden inside close()
         val csvSaved = file?.ok == true
         file?.close(); file = null
-        val savedText = if (csvSaved) "Ride saved to Downloads/RideCadence."
+        val savedText = if (csvSaved) "Ride saved to Downloads/OpenBikeRide."
                         else "Warning: the ride file could NOT be saved (storage problem)."
         DebugLog.add("ride stopped")
         stats.hrBattery = RideState.hrBattery; stats.cscBattery = RideState.cscBattery

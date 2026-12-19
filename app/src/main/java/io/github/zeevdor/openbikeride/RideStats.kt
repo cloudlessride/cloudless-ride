@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.content.ContentUris
 import android.content.Context
@@ -92,8 +92,11 @@ class RideStats(val name: String, val startMs: Long) {
 
 /**
  * All rides, newest last. Kept in the app's private storage as one short line per ride.
- * Ride files already in Downloads/RideCadence are added the first time History opens.
+ * Ride files already in Downloads/OpenBikeRide are added the first time History opens.
  */
+/** First column names of every ride file this app writes. */
+const val RIDE_HEADER = "time,elapsed_s"
+
 object HistoryStore {
     private fun file(ctx: Context) = File(ctx.filesDir, "history.csv")
 
@@ -117,7 +120,8 @@ object HistoryStore {
         val known = load(ctx).map { it.name }.toSet()
         val resolver = ctx.contentResolver
         val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME)
-        val sel = "${MediaStore.Downloads.DISPLAY_NAME} LIKE 'ride_%.csv'"
+        // Any CSV of this app's, whatever its name; the header check in parse() keeps out non-rides.
+        val sel = "${MediaStore.Downloads.DISPLAY_NAME} LIKE '%.csv' AND ${MediaStore.Downloads.DISPLAY_NAME} NOT LIKE '%_debug.csv'"
         var added = 0
         resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, null, null)?.use { c ->
             while (c.moveToNext()) {
@@ -135,6 +139,7 @@ object HistoryStore {
 
     /** Rebuild the totals from a ride file. Files with gaps (from the 0.5 bug) are skipped. */
     private fun parse(name: String, lines: List<String>): RideStats? {
+        if (lines.firstOrNull()?.startsWith(RIDE_HEADER) != true) return null
         val rows = lines.drop(1).map { it.split(',') }.filter { it.size >= 9 }
         if (rows.size < 60) return null
         val start = try { Instant.parse(rows[0][0]).toEpochMilli() } catch (_: Exception) { return null }

@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.graphics.Color
 
@@ -11,9 +11,9 @@ object Zones {
     const val CADENCE_LOW = 80
     const val CADENCE_HIGH = 95
 
-    // Heart rate endurance zone (zone 2): age 55, resting 53, estimated max ~167.
-    // Heart rate reserve method gives ~121 to 133; set a bit lower to start gently.
-    // Adjust with the talk test: full sentences possible = in the zone.
+    // Heart rate endurance zone (zone 2). Work yours out from resting and maximum heart rate
+    // (heart rate reserve method, 60 to 70%) and check it with the talk test: able to speak
+    // in full sentences = in the zone. 0..0 turns the colouring off.
     const val HR_LOW = 115
     const val HR_HIGH = 130
 

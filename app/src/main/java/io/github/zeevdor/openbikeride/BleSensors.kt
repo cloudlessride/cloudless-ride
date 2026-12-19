@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 import android.annotation.SuppressLint
 import android.bluetooth.*

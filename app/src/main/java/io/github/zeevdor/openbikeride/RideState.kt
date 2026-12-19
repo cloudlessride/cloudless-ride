@@ -1,4 +1,4 @@
-package com.example.ridecadence
+package io.github.zeevdor.openbikeride
 
 /** Live values shared between the recording service and the screen. */
 object RideState {

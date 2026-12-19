@@ -1,6 +1,18 @@
 # Changelog
 
-Newest first. The app is still called RideCadence in these versions; it becomes Open Bike Ride in 0.15.
+Newest first. Versions up to 0.14 were called RideCadence.
+
+## Version 0.15: Open Bike Ride
+
+- Renamed to **Open Bike Ride**. New package name `io.github.zeevdor.openbikeride`, ready for Google Play.
+- It installs as a new app next to RideCadence. Rides are saved in Downloads/OpenBikeRide.
+- Progress: "Import rides from files" copies ride CSVs (for example from Downloads/RideCadence) into the app, so they appear in Progress and open as summaries.
+- New About screen: version, GPL-3.0 notice, links to the source code, license and privacy text.
+- Releases: publishing a GitHub Release builds the APK, signs it with the permanent release key and attaches it. Release APKs install over each other without uninstalling. The key lives in a protected `release` environment: only the release job can use it, only for `v*` tags, after the owner approves.
+- Import also picks up renamed ride files; it checks each file's first line before copying, streams the copy, and reports how many rides were added to Progress.
+- Privacy screen: scrolls, has a Back button and keeps clear of the status bar.
+- Links in About don't crash on a phone without a browser.
+- Debug is now off by default (no Bluetooth log on screen, no debug file per ride).
 
 ## Version 0.14: moved to GitHub
 
