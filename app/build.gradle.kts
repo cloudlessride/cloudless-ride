@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 // AGP 9 compiles Kotlin itself ("built-in Kotlin"), no separate Kotlin plugin needed.
 plugins {
     id("com.android.application")
@@ -8,7 +11,8 @@ plugins {
 // computer from keystore.properties in the project folder. Neither is ever committed
 // (.gitignore). Without a key, release builds fall back to the debug key (fine for testing,
 // but such APKs don't install over properly signed ones).
-val keystoreProps = java.util.Properties().apply {
+// (Imported above: inside the script "java" means the Gradle java extension, not the package.)
+val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
