@@ -176,20 +176,14 @@ class HistoryActivity : Activity() {
             }
         }
 
-        if (rides.isEmpty()) {
-            text(if (bikeFilter != null) "No rides on this bike yet."
-                 else "No complete rides yet. After your next ride, it shows up here.", 16f)
-            return
-        }
-
-        // Long-ride goal (optional) and the build-up toward it
+        // Long-ride goal (optional), shown even before the first ride so it can be set or turned off.
         val settings = Plan.settings(this)
+        val goal = settings.goalKm
         text("\nLONG-RIDE GOAL", 15f, Color.GRAY, bold = true)
         text((settings.goalKm?.let { "$it km" } ?: "Off") + "  \u25BE", 17f, Zones.BLUE, bold = true).apply {
             setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
             setOnClickListener { chooseGoal() }
         }
-        val goal = settings.goalKm
         if (goal == null) {
             text("No goal: rides are recorded and totalled below. Set one any time.", 14f, Color.LTGRAY)
         } else {
@@ -197,10 +191,12 @@ class HistoryActivity : Activity() {
                 setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
                 setOnClickListener { choosePace() }
             }
-            val longestRecent = Plan.recentLongestKm(rides, now)
-            val next = Plan.next(rides, now, settings)!!
-            val weeks = Plan.weeksToGoal(rides, now, settings)!!
-            text(String.format(Locale.US, "Longest ride, last 2 weeks: %.1f km", longestRecent), 17f)
+            // The plan always uses all rides (every bike), so it matches the ride screen.
+            val longestRecent = Plan.recentLongestKm(everyRide, now)
+            val next = Plan.next(everyRide, now, settings)!!
+            val weeks = Plan.weeksToGoal(everyRide, now, settings)!!
+            text(String.format(Locale.US, "Longest ride, last 2 weeks: %.1f km%s", longestRecent,
+                if (bikeFilter != null) " (all bikes)" else ""), 17f)
             when {
                 next.reached -> text("Goal distance reached. Keep riding it comfortably.", 17f, bold = true)
                 next.easyWeek -> {
@@ -212,6 +208,12 @@ class HistoryActivity : Activity() {
             if (weeks > 0) text("About $weeks weeks to go, with an easy week every 4th.", 15f, Color.LTGRAY)
             text("It builds on what you actually rode: a missed week just means the target waits. " +
                 "A rough guide, not medical or coaching advice. Ease off if rides feel too hard.", 13f, Color.GRAY)
+        }
+
+        if (rides.isEmpty()) {
+            text(if (bikeFilter != null) "No rides on this bike yet."
+                 else "No complete rides yet. After your next ride, it shows up here.", 16f)
+            return
         }
 
         // Totals: this week, month, year, all time
@@ -281,7 +283,7 @@ class HistoryActivity : Activity() {
         }
         body.addView(switch)
         text("Bar: total for the ${period.unit}.  Dot: longest single ride.", 13f, Color.GRAY)
-        body.addView(WeekChart(this, bars, goal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (190 * dp).toInt()))
+        body.addView(WeekChart(this, bars, if (period == Period.YEARS) null else goal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (190 * dp).toInt()))
 
         // Table: the two things to improve, cadence and heart rate zone
         text("\n" + String.format(Locale.US, "%-6s %6s  %8s  %7s", period.unit.uppercase(Locale.US), "KM", "CADENCE", "HR ZONE"), 13f, Color.GRAY, bold = true, mono = true)
@@ -364,6 +366,7 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val goalK
         // Goal line, for the longest-ride dots, only with a long-ride goal
         goalKm?.let { g ->
             val gy = y(g.toDouble())
+            if (gy > bottom - 16 * dp) return@let   // too close to the axis next to big totals
             c.drawLine(0f, gy, width.toFloat(), gy, goal)
             txt.textAlign = Paint.Align.LEFT
             c.drawText("goal $g km", 2 * dp, gy - 4 * dp, txt)
@@ -371,7 +374,7 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val goalK
         }
         bars.forEachIndexed { i, b ->
             val cx = slot * i + slot / 2
-            val bw = slot * 0.55f
+            val bw = kotlin.math.min(slot * 0.55f, 44 * dp)   // one or two years: keep bars narrow
             if (b.totalKm > 0) {
                 c.drawRoundRect(cx - bw / 2, y(b.totalKm), cx + bw / 2, bottom, 3 * dp, 3 * dp, bar)
                 c.drawText(String.format(Locale.US, "%.0f", b.totalKm), cx, y(b.totalKm) - 4 * dp, txt)

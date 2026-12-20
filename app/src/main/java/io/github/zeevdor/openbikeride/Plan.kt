@@ -78,8 +78,12 @@ object Plan {
             return Next(min(goal, max(floor, (ever * 0.8).roundToInt())), easyWeek = false, reached = false)
         }
         val easyWeek = easy(weekIndex(rides, nowMs))
-        val km = if (easyWeek) longest * EASY_SHARE else longest * (1 + s.pace.step)
-        return Next(min(goal, max(floor, km.roundToInt())), easyWeek, reached = false)
+        if (easyWeek) {
+            // Shorter than your recent longest; the usual 20 km floor would make it longer.
+            val km = max(longest * EASY_SHARE, min(10.0, longest))
+            return Next(min(goal, max(1, km.roundToInt())), easyWeek = true, reached = false)
+        }
+        return Next(min(goal, max(floor, (longest * (1 + s.pace.step)).roundToInt())), easyWeek = false, reached = false)
     }
 
     /** Rough weeks left, counting this week's long ride and the easy weeks. Null without a goal. */
@@ -87,7 +91,8 @@ object Plan {
         val goal = s.goalKm ?: return null
         val n = next(rides, nowMs, s) ?: return null
         if (n.reached) return 0
-        var km = if (n.easyWeek) recentLongestKm(rides, nowMs) else n.km.toDouble()
+        // An easy week doesn't step up: count on from the recent longest (with the usual floor).
+        var km = if (n.easyWeek) max(min(20, goal).toDouble(), recentLongestKm(rides, nowMs)) else n.km.toDouble()
         var index = weekIndex(rides, nowMs)
         var weeks = 1
         while (km < goal && weeks < 104) {
