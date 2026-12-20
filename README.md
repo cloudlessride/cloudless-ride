@@ -25,6 +25,8 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 
 Each Release has the APK attached. Every change also builds an APK, downloadable from the Actions tab.
 
+**Importing rides:** in Progress, tap "Import rides from files (CSV or TCX)" and pick several files at once: this app's CSV files, or TCX files such as a GPS workout exported from Google Health. Only cycling activities are imported; possible duplicates are asked about.
+
 **Coming from RideCadence?** Open Bike Ride installs as a new app next to it. In Progress, tap "Import rides from files" and pick the CSV files in Downloads/RideCadence to bring your rides over. Goals and goal sets need setting again; sensors pair again on the first Start. Then you can uninstall RideCadence.
 
 ## Build and use

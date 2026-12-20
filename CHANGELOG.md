@@ -2,6 +2,17 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.20: import TCX rides
+
+- "Import rides from files" in Progress takes several files at once, now TCX as well as this app's CSV. TCX is what Google Health exports for a GPS workout (also Garmin, Strava and others).
+- Each TCX ride becomes a normal ride file (one row per second): time, position, distance, altitude, heart rate and cadence when the file has them; speed, climb and grade worked out. It then shows in Progress, totals, records and the ride summary.
+- Only cycling activities (Sport "Biking") are imported; running, walking, "Other" and the rest are skipped and counted.
+- A ride that overlaps an existing ride (or another file in the same import) by more than half its time asks: Skip, Import anyway, Skip all remaining duplicates, Import all remaining.
+- You choose once per import which bike the TCX rides were on, or "No bike recorded". CSV files keep their own.
+- Imported rides are not written to Health Connect.
+- Afterwards a summary: how many imported (TCX/CSV), added to Progress, and skipped with reasons.
+- Limits: TCX from Google Health usually has no cadence; climb is only as good as the file's altitude. ZIP files are not read yet.
+
 ## Version 0.19: Progress without a fixed goal, rounded tiles
 
 - Ride screen tiles are rounded cards with a small gap between them.
