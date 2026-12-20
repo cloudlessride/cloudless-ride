@@ -1,71 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Open Bike Ride launcher icon. 108 dp viewport, drawing inside the central 66 dp safe zone. -->
+<!-- Open Bike Ride launcher icon, traced from the design picture.
+     108 dp viewport; the rider and bike sit inside the central 66 dp safe zone,
+     the road runs off both edges and is cut by the launcher's mask. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Gentle upward-sloping road -->
+    <!-- Wheels (rings) -->
     <path
-        android:pathData="M 29,76 Q 55,70 80,65"
-        android:strokeColor="#8AB4F8"
-        android:strokeWidth="3.0"
-        android:strokeLineCap="round" />
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M44.45,55.45 L43.12,58.25 L43.02,58.71 L44.59,60.22 L45.23,61.19 L45.69,62.24 L49.27,61.69 L48.81,60.22 L47.43,57.97 L45.69,56.18 L44.68,55.45 Z M37.79,53.42 L35.08,53.84 L32.92,54.66 L30.99,55.90 L29.38,57.42 L28.05,59.30 L27.22,61.10 L26.63,63.48 L26.53,65.87 L27.08,68.77 L27.96,70.74 L29.11,72.44 L30.62,74.00 L32.37,75.24 L34.11,76.07 L36.13,76.62 L38.52,76.81 L40.96,76.48 L42.93,75.79 L44.82,74.74 L46.79,72.99 L48.03,71.38 L49.09,69.32 L49.68,67.20 L49.87,65.09 L49.82,64.68 L46.24,65.23 L45.87,67.53 L44.77,69.73 L43.02,71.52 L41.00,72.63 L38.80,73.13 L36.87,73.04 L34.89,72.44 L32.92,71.16 L31.36,69.32 L30.48,67.43 L30.16,65.78 L30.16,64.36 L30.44,62.89 L31.13,61.23 L31.86,60.13 L33.24,58.75 L34.43,57.97 L35.77,57.42 L37.28,57.10 L38.94,57.10 L40.18,57.33 L41.65,54.02 L39.90,53.56 Z M72.28,44.60 L69.85,45.06 L67.69,45.94 L67.69,46.12 L69.71,48.92 L72.38,48.23 L74.90,48.37 L76.10,48.74 L77.25,49.29 L78.44,50.16 L79.54,51.31 L80.74,53.42 L81.15,55.03 L81.24,56.41 L80.83,58.75 L80.37,59.86 L79.40,61.33 L78.30,62.43 L77.11,63.25 L75.32,63.99 L73.80,64.26 L72.61,64.26 L71.04,63.99 L69.25,63.25 L68.01,62.38 L67.00,61.37 L66.18,60.18 L65.67,59.12 L65.26,57.65 L65.12,56.04 L65.39,54.16 L66.13,52.37 L67.23,50.90 L67.23,50.67 L65.21,47.91 L64.98,47.91 L63.56,49.61 L62.32,51.95 L61.63,54.48 L61.54,57.28 L62.00,59.63 L62.82,61.65 L63.92,63.35 L65.53,65.05 L67.42,66.38 L69.21,67.20 L71.60,67.80 L73.98,67.89 L76.65,67.39 L78.72,66.52 L80.74,65.14 L82.16,63.71 L83.49,61.74 L84.37,59.63 L84.78,57.70 L84.82,55.17 L84.46,53.10 L83.54,50.81 L82.30,48.92 L80.78,47.36 L78.95,46.07 L76.69,45.11 L74.58,44.65 Z" />
 
-    <!-- Rear wheel -->
-    <path
-        android:pathData="M 40,53.8 A 8.2,8.2 0 1,0 40,70.2 A 8.2,8.2 0 1,0 40,53.8 Z"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2" />
-
-    <!-- Front wheel -->
-    <path
-        android:pathData="M 67,47.8 A 8.2,8.2 0 1,0 67,64.2 A 8.2,8.2 0 1,0 67,47.8 Z"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2" />
-
-    <!-- Minimal bike frame (fork, down tube, chainstay, partial rear stay) -->
-    <path
-        android:pathData="M 67,56 L 59.5,45 L 51.5,60.5 L 40,62 L 44.8,52.8"
-        android:strokeColor="#8AB4F8"
-        android:strokeWidth="2.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
-    <!-- Top-tube stub (stops clear of the rider's leg) -->
-    <path
-        android:pathData="M 55.2,46.9 L 59.5,45"
-        android:strokeColor="#8AB4F8"
-        android:strokeWidth="2.8"
-        android:strokeLineCap="round" />
-
-    <!-- Rider head -->
+    <!-- Rider, frame and road (the gaps where the leg crosses the frame are part of the shape) -->
     <path
         android:fillColor="#8AB4F8"
-        android:pathData="M 54,29.7 A 3.8,3.8 0 1,0 54,37.3 A 3.8,3.8 0 1,0 54,29.7 Z" />
-
-    <!-- Rider torso -->
-    <path
-        android:pathData="M 49.5,39 L 43,46.5"
-        android:strokeColor="#8AB4F8"
-        android:strokeWidth="6.2"
-        android:strokeLineCap="round" />
-
-    <!-- Rider arm -->
-    <path
-        android:pathData="M 50,39.5 L 54.5,43.2 L 59.5,43"
-        android:strokeColor="#8AB4F8"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
-    <!-- Rider leg cutting through the frame -->
-    <path
-        android:pathData="M 43.2,46.8 L 50.5,50.5 L 51.5,60.2"
-        android:strokeColor="#8AB4F8"
-        android:strokeWidth="3.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
+        android:fillType="evenOdd"
+        android:pathData="M90.57,67.07 L90.34,66.47 L89.97,66.10 L89.51,65.92 L88.45,65.92 L81.15,66.70 L74.17,67.89 L63.28,70.47 L47.02,74.97 L37.74,77.31 L29.52,78.96 L22.08,79.93 L21.48,80.20 L21.02,80.89 L21.02,81.58 L21.43,82.27 L21.94,82.55 L22.54,82.59 L28.37,81.86 L35.49,80.53 L44.40,78.41 L62.91,73.31 L71.96,71.11 L81.10,69.41 L85.38,68.86 L89.42,68.58 L90.20,68.17 L90.47,67.71 Z M64.57,36.75 L63.74,36.34 L62.73,36.34 L57.03,36.84 L52.35,31.51 L51.38,30.82 L50.05,30.41 L48.31,30.55 L47.30,31.01 L46.15,31.97 L39.12,40.15 L38.71,40.84 L38.38,41.80 L38.34,43.46 L38.61,44.47 L38.98,45.16 L40.31,46.53 L49.64,50.71 L51.11,61.37 L41.28,63.12 L40.86,63.07 L46.19,51.59 L46.15,51.36 L43.99,50.35 L43.53,50.25 L36.87,64.40 L36.78,65.41 L37.01,65.92 L37.37,66.29 L37.88,66.52 L38.48,66.56 L53.86,63.90 L54.69,63.58 L55.33,62.80 L63.74,46.07 L64.02,46.17 L71.87,57.05 L72.28,57.47 L72.88,57.70 L73.80,57.56 L74.35,57.10 L74.58,56.59 L74.58,55.86 L74.40,55.45 L63.28,40.10 L63.33,39.83 L63.97,39.69 L64.52,39.37 L64.98,38.73 L65.07,37.62 Z M51.84,37.44 L52.26,37.58 L54.55,39.83 L55.29,40.33 L55.93,40.52 L56.94,40.52 L59.79,40.24 L61.08,41.99 L60.94,42.31 L54.05,44.88 L54.05,45.06 L55.33,46.35 L55.79,47.27 L56.25,47.22 L60.07,45.80 L60.39,45.84 L55.01,56.73 L54.78,56.69 L54.23,48.97 L54.05,48.23 L53.68,47.54 L52.99,46.86 L46.74,43.41 L46.88,43.04 Z M55.38,23.11 L53.91,23.61 L52.81,24.53 L52.39,25.13 L51.98,26.14 L51.89,27.70 L52.39,29.17 L53.50,30.46 L54.74,31.10 L55.79,31.28 L56.57,31.24 L58.18,30.64 L59.15,29.77 L59.88,28.44 L60.07,26.78 L59.61,25.27 L58.55,23.98 L57.17,23.24 Z" />
 </vector>

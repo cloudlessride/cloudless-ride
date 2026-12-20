@@ -67,7 +67,7 @@ class BikesActivity : Activity() {
             item.addView(text((if (isActive) "\u2713 " else "") + b.name, 18f,
                 if (isActive) Color.rgb(143, 214, 148) else Color.WHITE, bold = true))
             val tyre = Tyres.labelFor(b.circumferenceMm)?.let { "$it, " } ?: ""
-            item.addView(text("${b.type} \u00B7 wheel $tyre${b.circumferenceMm} mm", 15f, Color.LTGRAY))
+            item.addView(text("${b.type} \u00B7 ${b.wheelLabel} wheel (speed sensor): $tyre${b.circumferenceMm} mm", 15f, Color.LTGRAY))
             body.addView(item)
             body.addView(LinearLayout(this).apply {
                 addView(Button(context).apply { text = "Edit"; setOnClickListener { edit(b) } })
@@ -84,8 +84,9 @@ class BikesActivity : Activity() {
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (16 * dp).toInt()
         })
-        body.addView(text("\nWheel size: pick your tyre, or measure one roll of the wheel in mm. " +
-            "With a speed sensor, the ride summary checks the size against GPS and offers a correction.", 13f, Color.GRAY))
+        body.addView(text("\nWheel size is for the wheel with the speed sensor, front or rear: only that wheel is measured. " +
+            "Pick its tyre, or measure one roll of that wheel in mm. Without a speed sensor it isn't used (GPS gives speed). " +
+            "With one, the ride summary checks the size against GPS and offers a correction.", 13f, Color.GRAY))
     }
 
     private fun confirmDelete(b: Bike) {
@@ -100,6 +101,7 @@ class BikesActivity : Activity() {
     /** Edit or add a bike in a dialog: name, type, wheel circumference (with a tyre picker). */
     private fun edit(b: Bike, isNew: Boolean = false) {
         var type = b.type
+        var wheelPos = b.sensorWheel
         val pad = (16 * dp).toInt()
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         val name = EditText(this).apply {
@@ -112,11 +114,20 @@ class BikesActivity : Activity() {
                 .setItems(Bike.TYPES.toTypedArray()) { _, i -> type = Bike.TYPES[i]; typeBtn.text = "Type: $type" }
                 .show()
         }
+        fun wheelText() = "Speed sensor on: ${if (wheelPos == Bike.REAR) "rear" else "front"} wheel"
+        val wheelBtn = Button(this).apply { text = wheelText() }
+        wheelBtn.setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Speed sensor is on the")
+                .setItems(arrayOf("Front wheel hub", "Rear wheel hub")) { _, i ->
+                    wheelPos = if (i == 0) Bike.FRONT else Bike.REAR; wheelBtn.text = wheelText()
+                }
+                .show()
+        }
         val mm = EditText(this).apply {
             hint = "Wheel circumference, mm"; setText(b.circumferenceMm.toString())
             inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine()
         }
-        val tyreBtn = Button(this).apply { text = "Pick tyre size" }
+        val tyreBtn = Button(this).apply { text = "Pick that wheel's tyre size" }
         tyreBtn.setOnClickListener {
             AlertDialog.Builder(this).setTitle("Tyre size")
                 .setItems(Tyres.SIZES.map { "${it.first}   ${it.second} mm" }.toTypedArray()) { _, i ->
@@ -125,7 +136,9 @@ class BikesActivity : Activity() {
                 .show()
         }
         form.addView(name); form.addView(typeBtn)
-        form.addView(text("Wheel circumference (mm)", 13f, Color.GRAY).apply { setPadding(0, (10 * dp).toInt(), 0, 0) })
+        form.addView(text("Wheel size: the wheel with the speed sensor", 13f, Color.GRAY).apply { setPadding(0, (10 * dp).toInt(), 0, 0) })
+        form.addView(wheelBtn)
+        form.addView(text("Its circumference (mm)", 13f, Color.GRAY))
         form.addView(mm); form.addView(tyreBtn)
 
         val dialog = AlertDialog.Builder(this)
@@ -146,7 +159,7 @@ class BikesActivity : Activity() {
                     c == null || c < Bike.MIN_MM || c > Bike.MAX_MM ->
                         toast("Wheel circumference should be ${Bike.MIN_MM} to ${Bike.MAX_MM} mm.")
                     else -> {
-                        BikeStore.put(this, Bike(b.id, n, type, c))
+                        BikeStore.put(this, Bike(b.id, n, type, c, wheelPos))
                         if (isNew) BikeStore.setActive(this, b.id)
                         dialog.dismiss(); render()
                     }

@@ -401,8 +401,9 @@ class MainActivity : Activity() {
             return box
         }
         val bike = BikeStore.all(this).firstOrNull { it.id == w.bikeId }
-        box.addView(line(String.format(Locale.US, "The wheel read %.1f%% %s than GPS over %s km. Set %s to %d mm (now %d mm)?",
-            kotlin.math.abs(w.percent), if (w.percent > 0) "longer" else "shorter", km, w.bikeName, w.suggestedMm, w.currentMm),
+        val pos = bike?.wheelLabel?.let { " ($it wheel)" } ?: ""
+        box.addView(line(String.format(Locale.US, "The wheel read %.1f%% %s than GPS over %s km. Set %s%s to %d mm (now %d mm)?",
+            kotlin.math.abs(w.percent), if (w.percent > 0) "longer" else "shorter", km, w.bikeName, pos, w.suggestedMm, w.currentMm),
             14f, Color.rgb(221, 221, 221)))
         if (bike != null && bike.circumferenceMm == w.suggestedMm)
             box.addView(line("Saved: ${w.suggestedMm} mm.", 14f, Color.rgb(143, 214, 148)))
