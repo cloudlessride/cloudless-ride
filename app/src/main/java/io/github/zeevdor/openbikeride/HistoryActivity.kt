@@ -22,7 +22,7 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.max
 
-/** Progress across rides: weekly totals, the long-ride build-up, and every ride. */
+/** Progress across rides: optional long-ride goal, totals, records, km per week/month/year, every ride. */
 class HistoryActivity : Activity() {
 
     private val dp by lazy { resources.displayMetrics.density }
@@ -54,6 +54,34 @@ class HistoryActivity : Activity() {
     }
 
     private var showAll = false
+
+    enum class Period(val title: String, val unit: String) { WEEKS("Weeks", "week"), MONTHS("Months", "month"), YEARS("Years", "year") }
+    private var period = Period.WEEKS
+
+    /** Long-ride goal: Off or a distance. */
+    private fun chooseGoal() {
+        val s = Plan.settings(this)
+        val options = listOf<Int?>(null) + Plan.GOAL_CHOICES
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Long-ride goal")
+            .setItems(options.map { it?.let { km -> "$km km" + if (km == s.goalKm) "  \u2713" else "" }
+                ?: ("Off: just record rides" + if (s.goalKm == null) "  \u2713" else "") }.toTypedArray()) { _, i ->
+                Plan.save(this, s.copy(goalKm = options[i])); render(allRides)
+            }
+            .show()
+    }
+
+    /** How fast the long ride grows each week. */
+    private fun choosePace() {
+        val s = Plan.settings(this)
+        val paces = Plan.Pace.values()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Build-up pace")
+            .setItems(paces.map { it.label + if (it == s.pace) "  \u2713" else "" }.toTypedArray()) { _, i ->
+                Plan.save(this, s.copy(pace = paces[i])); render(allRides)
+            }
+            .show()
+    }
     /** Bike filter: null = all bikes, "" = rides from before bikes were recorded. */
     private var bikeFilter: String? = null
     private var allRides: List<RideStats> = emptyList()
@@ -154,47 +182,118 @@ class HistoryActivity : Activity() {
             return
         }
 
-        // The build-up toward the goal
-        val longestRecent = Plan.recentLongestKm(rides, now)
-        val next = Plan.nextLongRideKm(rides, now)
-        val weeks = Plan.weeksToGoal(rides, now)
-        text("\nTOWARD ${Plan.GOAL_KM} KM", 15f, Color.GRAY, bold = true)
-        text(String.format(Locale.US, "Longest ride, last 2 weeks: %.1f km", longestRecent), 17f)
-        text("Next long ride: $next km", 17f, bold = true)
-        text(if (weeks == 0) "Goal distance reached. Keep riding it comfortably."
-             else "About $weeks weeks to go at +10% per week.", 15f, Color.LTGRAY)
-
-        // Weekly chart, last 8 weeks
-        val zone = ZoneId.systemDefault()
-        fun weekOf(ms: Long): LocalDate =
-            Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val thisWeek = weekOf(now)
-        val weekStarts = (7 downTo 0).map { thisWeek.minusWeeks(it.toLong()) }
-        val byWeek = rides.groupBy { weekOf(it.startMs) }
-        val bars = weekStarts.map { w ->
-            val rs = byWeek[w].orEmpty()
-            WeekBar(
-                label = w.format(DateTimeFormatter.ofPattern("d/M")),
-                totalKm = rs.sumOf { it.distanceM } / 1000,
-                longestKm = rs.maxOfOrNull { it.distanceM / 1000 } ?: 0.0
-            )
+        // Long-ride goal (optional) and the build-up toward it
+        val settings = Plan.settings(this)
+        text("\nLONG-RIDE GOAL", 15f, Color.GRAY, bold = true)
+        text((settings.goalKm?.let { "$it km" } ?: "Off") + "  \u25BE", 17f, Zones.BLUE, bold = true).apply {
+            setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
+            setOnClickListener { chooseGoal() }
         }
-        text("\nKM PER WEEK", 15f, Color.GRAY, bold = true)
-        text("Bar: total for the week.  Dot: longest single ride.", 13f, Color.GRAY)
-        body.addView(WeekChart(this, bars), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (190 * dp).toInt()))
+        val goal = settings.goalKm
+        if (goal == null) {
+            text("No goal: rides are recorded and totalled below. Set one any time.", 14f, Color.LTGRAY)
+        } else {
+            text("Build-up: ${settings.pace.label}  \u25BE", 16f, Zones.BLUE).apply {
+                setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
+                setOnClickListener { choosePace() }
+            }
+            val longestRecent = Plan.recentLongestKm(rides, now)
+            val next = Plan.next(rides, now, settings)!!
+            val weeks = Plan.weeksToGoal(rides, now, settings)!!
+            text(String.format(Locale.US, "Longest ride, last 2 weeks: %.1f km", longestRecent), 17f)
+            when {
+                next.reached -> text("Goal distance reached. Keep riding it comfortably.", 17f, bold = true)
+                next.easyWeek -> {
+                    text("This week's long ride: ${next.km} km", 17f, bold = true)
+                    text("An easy week (every 4th): shorter, to recover.", 15f, Color.LTGRAY)
+                }
+                else -> text("This week's long ride: ${next.km} km", 17f, bold = true)
+            }
+            if (weeks > 0) text("About $weeks weeks to go, with an easy week every 4th.", 15f, Color.LTGRAY)
+            text("It builds on what you actually rode: a missed week just means the target waits. " +
+                "A rough guide, not medical or coaching advice. Ease off if rides feel too hard.", 13f, Color.GRAY)
+        }
 
-        // Weekly table: the two things to improve, cadence and heart rate zone
-        text("\n" + String.format(Locale.US, "%-6s %6s  %8s  %7s", "WEEK", "KM", "CADENCE", "HR ZONE"), 13f, Color.GRAY, bold = true, mono = true)
-        for (w in weekStarts.reversed()) {
-            val rs = byWeek[w].orEmpty()
+        // Totals: this week, month, year, all time
+        val zone = ZoneId.systemDefault()
+        fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val today = dateOf(now)
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        fun totalRow(label: String, rs: List<RideStats>): String {
+            val secs = rs.sumOf { it.seconds }
+            return String.format(Locale.US, "%-10s %7.1f %5d %4d:%02d %6.0f",
+                label, rs.sumOf { it.distanceM } / 1000, rs.size, secs / 3600, (secs / 60) % 60, rs.sumOf { it.climbM })
+        }
+        text("\nTOTALS", 15f, Color.GRAY, bold = true)
+        text(String.format(Locale.US, "%-10s %7s %5s %7s %6s", "", "KM", "RIDES", "TIME", "CLIMB"), 13f, Color.GRAY, bold = true, mono = true)
+        text(totalRow("This week", rides.filter { !dateOf(it.startMs).isBefore(weekStart) }), 13f, mono = true)
+        text(totalRow("This month", rides.filter { dateOf(it.startMs).let { d -> d.year == today.year && d.month == today.month } }), 13f, mono = true)
+        text(totalRow("This year", rides.filter { dateOf(it.startMs).year == today.year }), 13f, mono = true)
+        text(totalRow("All time", rides), 13f, mono = true)
+
+        // Records
+        val rdf = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+        fun on(r: RideStats) = dateOf(r.startMs).format(rdf)
+        text("\nRECORDS", 15f, Color.GRAY, bold = true)
+        rides.maxByOrNull { it.distanceM }?.let { text(String.format(Locale.US, "Longest ride: %.1f km, %s", it.distanceM / 1000, on(it)), 15f) }
+        rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { text(String.format(Locale.US, "Most climb: %.0f m, %s", it.climbM, on(it)), 15f) }
+        rides.maxByOrNull { it.seconds }?.let { text(String.format(Locale.US, "Longest time: %d:%02d, %s", it.seconds / 3600, (it.seconds / 60) % 60, on(it)), 15f) }
+
+        // Chart and table by week, month or year
+        val periods: List<LocalDate>
+        val keyOf: (LocalDate) -> LocalDate
+        val labelFmt: DateTimeFormatter
+        when (period) {
+            Period.WEEKS -> {
+                keyOf = { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+                periods = (7 downTo 0).map { weekStart.minusWeeks(it.toLong()) }
+                labelFmt = DateTimeFormatter.ofPattern("d/M")
+            }
+            Period.MONTHS -> {
+                keyOf = { it.withDayOfMonth(1) }
+                periods = (11 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) }
+                labelFmt = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+            }
+            Period.YEARS -> {
+                keyOf = { it.withDayOfYear(1) }
+                val firstYear = rides.minOf { dateOf(it.startMs).year }
+                val from = maxOf(firstYear, today.year - 5)
+                periods = (from..today.year).map { LocalDate.of(it, 1, 1) }
+                labelFmt = DateTimeFormatter.ofPattern("yyyy")
+            }
+        }
+        val byPeriod = rides.groupBy { keyOf(dateOf(it.startMs)) }
+        val bars = periods.map { key ->
+            val rs = byPeriod[key].orEmpty()
+            WeekBar(key.format(labelFmt), rs.sumOf { it.distanceM } / 1000, rs.maxOfOrNull { it.distanceM / 1000 } ?: 0.0)
+        }
+        text("\nKM PER ${period.unit.uppercase(Locale.US)}", 15f, Color.GRAY, bold = true)
+        // Period switch: the selected one in white, the others tappable in blue
+        val switch = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (p in Period.values()) {
+            switch.addView(TextView(this).apply {
+                text = p.title; textSize = 15f
+                setTextColor(if (p == period) Color.WHITE else Zones.BLUE)
+                if (p == period) typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, (6 * dp).toInt(), (22 * dp).toInt(), (6 * dp).toInt())
+                if (p != period) setOnClickListener { period = p; render(everyRide) }
+            })
+        }
+        body.addView(switch)
+        text("Bar: total for the ${period.unit}.  Dot: longest single ride.", 13f, Color.GRAY)
+        body.addView(WeekChart(this, bars, goal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (190 * dp).toInt()))
+
+        // Table: the two things to improve, cadence and heart rate zone
+        text("\n" + String.format(Locale.US, "%-6s %6s  %8s  %7s", period.unit.uppercase(Locale.US), "KM", "CADENCE", "HR ZONE"), 13f, Color.GRAY, bold = true, mono = true)
+        for (key in periods.reversed()) {
+            val rs = byPeriod[key].orEmpty()
             if (rs.isEmpty()) continue
             val km = rs.sumOf { it.distanceM } / 1000
             val cadCount = rs.sumOf { it.cadCount }
             val cad = if (cadCount > 0) (rs.sumOf { it.cadSum } / cadCount).toString() else "--"
             val hrCount = rs.sumOf { it.hrCount }
             val hrIn = if (hrCount > 0) "${rs.sumOf { it.hrIn } * 100 / hrCount}%" else "--"
-            text(String.format(Locale.US, "%-6s %6.1f  %4s rpm  %7s",
-                w.format(DateTimeFormatter.ofPattern("d/M")), km, cad, hrIn), 13f, mono = true)
+            text(String.format(Locale.US, "%-6s %6.1f  %4s rpm  %7s", key.format(labelFmt), km, cad, hrIn), 13f, mono = true)
         }
 
         // Every ride, newest first
@@ -244,7 +343,7 @@ private const val PICK_RIDES = 21
 data class WeekBar(val label: String, val totalKm: Double, val longestKm: Double)
 
 /** Simple bar chart: one bar per week, a dot for the longest ride, a line at the goal. */
-class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
+class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val goalKm: Int?) : View(ctx) {
     private val dp = resources.displayMetrics.density
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(138, 180, 248) }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -259,15 +358,17 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val top = 16 * dp; val bottom = height - 18 * dp
-        val maxKm = max(Plan.GOAL_KM.toDouble(), bars.maxOfOrNull { it.totalKm } ?: 0.0) * 1.05
+        val maxKm = max(max((goalKm ?: 0).toDouble(), bars.maxOfOrNull { it.totalKm } ?: 0.0), 10.0) * 1.05
         fun y(km: Double) = (bottom - (bottom - top) * (km / maxKm)).toFloat()
         val slot = width.toFloat() / bars.size
-        // Goal line
-        val gy = y(Plan.GOAL_KM.toDouble())
-        c.drawLine(0f, gy, width.toFloat(), gy, goal)
-        txt.textAlign = Paint.Align.LEFT
-        c.drawText("goal ${Plan.GOAL_KM} km", 2 * dp, gy - 4 * dp, txt)
-        txt.textAlign = Paint.Align.CENTER
+        // Goal line, for the longest-ride dots, only with a long-ride goal
+        goalKm?.let { g ->
+            val gy = y(g.toDouble())
+            c.drawLine(0f, gy, width.toFloat(), gy, goal)
+            txt.textAlign = Paint.Align.LEFT
+            c.drawText("goal $g km", 2 * dp, gy - 4 * dp, txt)
+            txt.textAlign = Paint.Align.CENTER
+        }
         bars.forEachIndexed { i, b ->
             val cx = slot * i + slot / 2
             val bw = slot * 0.55f

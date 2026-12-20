@@ -60,8 +60,8 @@ class RideDetailActivity : Activity() {
             listOf((it.goalsMet == it.goalsTotal) to "Goals met ${it.goalsMet} of ${it.goalsTotal}")
         } ?: emptyList()
         val previous = history.filter { it.startMs < stats.startMs }.maxByOrNull { it.startMs }
-        val next = Plan.nextLongRideKm(history, System.currentTimeMillis())
-        body.addView(SummaryBuilder.build(this, stats, read?.second, goals, null, previous, next, null))
+        body.addView(SummaryBuilder.build(this, stats, read?.second, goals, null, previous,
+            Plan.summaryLine(this, history, System.currentTimeMillis()), null))
     }
 
     companion object { const val EXTRA_NAME = "name" }

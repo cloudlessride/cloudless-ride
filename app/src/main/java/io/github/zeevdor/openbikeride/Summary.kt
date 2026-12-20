@@ -110,7 +110,7 @@ object SummaryBuilder {
 
     fun build(
         ctx: Context, st: RideStats, series: RideSeries?, goalLines: List<Pair<Boolean, String>>,
-        routeLine: String?, previous: RideStats?, nextKm: Int, message: String?
+        routeLine: String?, previous: RideStats?, planLine: String?, message: String?
     ): LinearLayout {
         val dp = ctx.resources.displayMetrics.density
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -222,8 +222,8 @@ object SummaryBuilder {
             st.hrBattery?.let { "heart rate $it%" })
         if (batt.isNotEmpty()) root.addView(txt("Battery: ${batt.joinToString(", ")}", 13f, Color.rgb(170, 170, 170)).apply {
             setPadding(0, (12 * dp).toInt(), 0, 0) })
-        root.addView(txt("Next long ride: $nextKm km (goal ${Plan.GOAL_KM} km)", 14f, Color.rgb(221, 221, 221)).apply {
-            setPadding(0, (10 * dp).toInt(), 0, 0) })
+        planLine?.let { root.addView(txt(it, 14f, Color.rgb(221, 221, 221)).apply {
+            setPadding(0, (10 * dp).toInt(), 0, 0) }) }
         message?.takeIf { it.isNotBlank() }?.let {
             root.addView(txt(it, 12f, Color.rgb(120, 120, 120)).apply { setPadding(0, (10 * dp).toInt(), 0, 0) })
         }

@@ -2,6 +2,17 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.19: Progress without a fixed goal, rounded tiles
+
+- Ride screen tiles are rounded cards with a small gap between them.
+- Long-ride goal is now a setting in Progress: Off (just record rides) or 20 to 200 km. It was fixed at 65 km. Off hides the build-up, the chart's goal line, the "plan" on the ride screen and "Next long ride" in the summary.
+- Build-up pace to choose: gentle +5%, steady +10% (default) or faster +15% a week. Every 4th week is an easy week (long ride at about 75% of your recent longest). The target builds on what you actually rode, so a missed week just means it waits. Shown as a rough guide, not medical or coaching advice.
+- Totals for this week, month, year and all time: km, rides, time, climb.
+- Records: longest ride, most climb, longest time.
+- Chart and table by weeks (last 8), months (last 12) or years.
+- Goals: "Load goals" offers the plan's long ride only when a long-ride goal is set.
+- Nothing changes for an existing setup: the goal stays 65 km at +10% until changed.
+
 ## Version 0.18: app icon, clearer wheel size
 
 - New app icon: a rider climbing a slope, light blue and white on black, traced from the design picture (docs/icon-design.jpg, script in tools/trace_icon.py). Vector (sharp at every size, about 4 KB), with a one-colour layer so Pixel themed icons tint it.

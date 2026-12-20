@@ -69,7 +69,8 @@ class MainActivity : Activity() {
     private var summaryClosedFor: String? = null
     private var summaryFor: String? = null
     private var summaryMsg: String? = null
-    private var goalKm = 20
+    /** This week's long ride from the plan; null when there is no long-ride goal. */
+    private var goalKm: Int? = null
     private var history: List<RideStats> = emptyList()
 
     // Last 60 s of speed and cadence, for the trend arrows.
@@ -171,7 +172,7 @@ class MainActivity : Activity() {
 
     private fun reloadHistory() {
         history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
-        goalKm = Plan.nextLongRideKm(history, System.currentTimeMillis())
+        goalKm = Plan.next(history, System.currentTimeMillis(), Plan.settings(this))?.km
     }
 
     private val refresh = object : Runnable {
@@ -263,20 +264,23 @@ class MainActivity : Activity() {
             age > 5000 -> "GPS lost"
             else -> "GPS \u00B1${acc.toInt()} m"
         }
-        pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: "plan $goalKm km")
+        pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: goalKm?.let { "plan $it km" } ?: "")
                           else AppInfo.version(this)
         pills.refresh()
 
         // Progress toward today's goal
-        progress.visibility = if (riding) View.VISIBLE else View.INVISIBLE
         val m = s.matcher
-        // Progress line: the first goal if any, else the route, else the plan's long ride
+        // Progress line: the first goal if any, else the route, else the plan's long ride (if there is a goal)
         val firstGoal = s.goals.firstOrNull()
-        progress.fraction = when {
+        val plan = goalKm
+        val fraction = when {
             riding && firstGoal != null -> firstGoal.fraction
             riding && m != null && m.state != RouteMatcher.State.TO_ROUTE -> 1f - m.remainingM / m.route.totalM
-            else -> (s.distanceM / 1000 / goalKm).toFloat()
+            plan != null -> (s.distanceM / 1000 / plan).toFloat()
+            else -> null
         }
+        progress.visibility = if (riding && fraction != null) View.VISIBLE else View.INVISIBLE
+        progress.fraction = fraction ?: 0f
 
         // Route reference in the DISTANCE cell, off-route banner, enlarged-map strip
         distCell.routeMode = s.route != null
@@ -382,7 +386,7 @@ class MainActivity : Activity() {
         val previous = history.filter { it.startMs < st.startMs }.maxByOrNull { it.startMs }
         summaryContent.removeAllViews()
         summaryContent.addView(SummaryBuilder.build(this, st, RideState.series, RideState.goalLines,
-            RideState.routeSummary, previous, goalKm, RideState.message))
+            RideState.routeSummary, previous, Plan.summaryLine(this, history, System.currentTimeMillis()), RideState.message))
         RideState.wheelCheck?.let { summaryContent.addView(wheelCheckView(it)) }
     }
 
