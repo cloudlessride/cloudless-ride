@@ -2,6 +2,10 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.18: app icon
+
+- New app icon: a rider climbing a gentle slope, light blue and white on black. Drawn as vectors (sharp at every size, a few KB), with a one-colour layer so Pixel themed icons tint it.
+
 ## Version 0.17: bikes and two sensors
 
 - Bikes: name, type and wheel size (tyre list, or circumference in mm). Choose the bike with the button next to Start. "MTB 29er" (29 x 2.25, 2305 mm) is set up for you.
