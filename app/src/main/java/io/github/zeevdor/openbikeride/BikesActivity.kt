@@ -143,7 +143,7 @@ class BikesActivity : Activity() {
 
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (isNew) "Add a bike" else "Edit ${b.name}")
-            .setView(form)
+            .setView(ScrollView(this).apply { addView(form) })   // stays usable with the keyboard open
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
             .create()
