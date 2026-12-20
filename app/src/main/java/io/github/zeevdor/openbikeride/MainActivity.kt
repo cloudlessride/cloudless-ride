@@ -395,13 +395,13 @@ class MainActivity : Activity() {
         fun line(s: String, size: Float, color: Int) = TextView(this).apply { text = s; textSize = size; setTextColor(color) }
         box.addView(line("WHEEL SIZE CHECK", 12f, Color.rgb(138, 138, 138)).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
         val km = String.format(Locale.US, "%.1f", w.gpsM / 1000)
-        if (kotlin.math.abs(w.percent) <= 2.0) {
-            box.addView(line(String.format(Locale.US, "Wheel and GPS agree within %.1f%% over %s km. %s is set right (%d mm).",
-                kotlin.math.abs(w.percent), km, w.bikeName, w.currentMm), 14f, Color.rgb(221, 221, 221)))
-            return box
-        }
         val bike = BikeStore.all(this).firstOrNull { it.id == w.bikeId }
         val pos = bike?.wheelLabel?.let { " ($it wheel)" } ?: ""
+        if (kotlin.math.abs(w.percent) <= 2.0) {
+            box.addView(line(String.format(Locale.US, "Wheel and GPS agree within %.1f%% over %s km. %s%s is set right (%d mm).",
+                kotlin.math.abs(w.percent), km, w.bikeName, pos, w.currentMm), 14f, Color.rgb(221, 221, 221)))
+            return box
+        }
         box.addView(line(String.format(Locale.US, "The wheel read %.1f%% %s than GPS over %s km. Set %s%s to %d mm (now %d mm)?",
             kotlin.math.abs(w.percent), if (w.percent > 0) "longer" else "shorter", km, w.bikeName, pos, w.suggestedMm, w.currentMm),
             14f, Color.rgb(221, 221, 221)))
