@@ -114,6 +114,9 @@ class SensorsActivity : Activity() {
             }
             body.addView(text(listOfNotNull(bat, seen).joinToString("  \u00B7  ").ifEmpty { "Not connected since pairing" },
                 14f, Color.LTGRAY))
+            if (role == SensorStore.SPD) BikeStore.active(this).let {
+                body.addView(text("${it.name}: on the ${it.wheelLabel} wheel, ${it.circumferenceMm} mm (set in Bikes)", 14f, Color.LTGRAY))
+            }
             body.addView(Button(this).apply {
                 text = "Forget"
                 setOnClickListener { SensorStore.forget(this@SensorsActivity, role); render() }

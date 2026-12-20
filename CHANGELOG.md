@@ -2,6 +2,11 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.18: app icon, clearer wheel size
+
+- New app icon: a rider climbing a slope, light blue and white on black, traced from the design picture (docs/icon-design.jpg, script in tools/trace_icon.py). Vector (sharp at every size, about 4 KB), with a one-colour layer so Pixel themed icons tint it.
+- Bikes: the wheel size is now labelled as the wheel with the speed sensor, with a front/rear choice per bike (default front). Only that wheel is measured; without a speed sensor the size isn't used. The Sensors screen and the wheel check name the wheel.
+
 ## Version 0.17: bikes and two sensors
 
 - Bikes: name, type and wheel size (tyre list, or circumference in mm). Choose the bike with the button next to Start. "MTB 29er" (29 x 2.25, 2305 mm) is set up for you.

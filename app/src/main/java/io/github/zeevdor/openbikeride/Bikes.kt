@@ -5,15 +5,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * A bike profile. The wheel circumference is only used when a speed sensor is fitted;
- * without one, speed and distance come from GPS.
+ * A bike profile. The wheel circumference is that of the wheel carrying the speed sensor
+ * (front or rear hub); only that wheel is measured. Without a speed sensor it isn't used:
+ * speed and distance come from GPS.
  */
-data class Bike(val id: String, val name: String, val type: String, val circumferenceMm: Int) {
+data class Bike(val id: String, val name: String, val type: String, val circumferenceMm: Int,
+                val sensorWheel: String = FRONT) {
+    val wheelLabel get() = if (sensorWheel == REAR) "rear" else "front"
+
     /** Name as stored in ride files: no commas or line breaks. */
     val csvName get() = csvSafe(name)
 
     companion object {
         val TYPES = listOf("MTB", "Road", "Gravel", "Hybrid", "E-bike", "Other")
+        const val FRONT = "front"
+        const val REAR = "rear"
         const val MIN_MM = 1000
         const val MAX_MM = 3000
         fun csvSafe(s: String) = s.replace(Regex("[,\\r\\n\"]"), " ").trim()
@@ -48,7 +54,8 @@ object BikeStore {
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
                 Bike(o.getString("id"), o.getString("name"), o.optString("type", "Other"),
-                    o.optInt("mm", DEFAULT.circumferenceMm).coerceIn(Bike.MIN_MM, Bike.MAX_MM))
+                    o.optInt("mm", DEFAULT.circumferenceMm).coerceIn(Bike.MIN_MM, Bike.MAX_MM),
+                    if (o.optString("wheel") == Bike.REAR) Bike.REAR else Bike.FRONT)
             }
         } catch (_: Exception) { emptyList() }
         return list.ifEmpty { listOf(DEFAULT).also { save(ctx, it) } }
@@ -57,7 +64,7 @@ object BikeStore {
     @Synchronized
     fun save(ctx: Context, bikes: List<Bike>) {
         val a = JSONArray()
-        bikes.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("type", it.type).put("mm", it.circumferenceMm)) }
+        bikes.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("type", it.type).put("mm", it.circumferenceMm).put("wheel", it.sensorWheel)) }
         prefs(ctx).edit().putString("list", a.toString()).apply()
     }
 
