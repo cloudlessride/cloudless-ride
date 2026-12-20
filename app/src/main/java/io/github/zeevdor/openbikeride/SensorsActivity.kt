@@ -72,6 +72,7 @@ class SensorsActivity : Activity() {
     override fun onPause() {
         super.onPause()
         stopScan(); cancelPairing()
+        pairingStatus = null
         render()
     }
 
@@ -186,6 +187,7 @@ class SensorsActivity : Activity() {
             val isCsc = uuids.contains(ParcelUuid(BleSensors.CSC_SERVICE))
             val name = result.scanRecord?.deviceName ?: result.device.name
             main.post {
+                if (!scanning) return@post   // a late result after Stop or after tapping a sensor
                 val f = found[result.device.address]
                 if (f == null) { found[result.device.address] = Found(result.device.address, name, isCsc, result.rssi); render() }
                 else { f.rssi = result.rssi; if (f.name == null) f.name = name }

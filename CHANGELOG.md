@@ -10,7 +10,7 @@ Newest first. Versions up to 0.14 were called RideCadence.
 - Sensors screen (replaces "Pair new sensors"): heart rate, cadence and speed sensors with battery, last connected and Forget; find and pair new sensors.
 - Speed from the wheel sensor when present; GPS takes over if it goes quiet while you are moving. A SPD pill shows when a speed sensor is paired.
 - Wheel size check: after a ride with a speed sensor and at least 3 km of good GPS, the summary compares the two and offers the corrected size if they differ by more than 2%.
-- A speed sensor is never picked up automatically during a ride, only on the Sensors screen.
+- A speed sensor is never picked up automatically during a ride, only on the Sensors screen. On the first Start, only a sensor that measures cadence is paired automatically.
 
 ## Version 0.16: GPS light, clearer track
 

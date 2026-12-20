@@ -305,15 +305,19 @@ class BleSensors(private val ctx: Context, private val cb: Callback) {
         val mine = roles(address)
         if (mine.isEmpty()) {
             // A new sensor found during a ride (only while no cadence sensor is paired).
-            when {
-                crank && cad == null -> {
-                    SensorStore.set(ctx, SensorStore.CAD, address, name)
-                    if (wheel && spd == null) SensorStore.set(ctx, SensorStore.SPD, address, name)
-                }
-                wheel && !crank && spd == null -> SensorStore.set(ctx, SensorStore.SPD, address, name)
-                else -> { DebugLog.add("${short(address)}: not needed, skipped"); dropped(g, address, wanted = false); return false }
+            // Only one that measures cadence is taken; a speed-only sensor is paired on the
+            // Sensors screen, so a ride never picks up someone else's.
+            if (crank && cad == null) {
+                SensorStore.set(ctx, SensorStore.CAD, address, name)
+                if (wheel && spd == null) SensorStore.set(ctx, SensorStore.SPD, address, name)   // combined sensor
+            } else {
+                DebugLog.add("${short(address)}: not a cadence sensor, skipped"); dropped(g, address, wanted = false); return false
             }
             DebugLog.add("${short(address)}: paired as ${roles(address)}")
+            // Subscribing happened before it had a role: record it now, and read the battery again
+            // (the first read was dropped for lack of a role).
+            roles(address).forEach { SensorStore.noteSeen(ctx, it) }
+            readBattery(address, g)
         } else if (mine == listOf(SensorStore.CAD) && wheel && !crank) {
             // The cadence sensor now sends speed: its mode was changed.
             if (spd == null) SensorStore.move(ctx, SensorStore.CAD, SensorStore.SPD)
