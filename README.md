@@ -18,7 +18,7 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 - Goals per ride (distance, moving time, out and back, time in heart rate zone, time at a cadence, climbing), saved sets.
 - Bike profiles with wheel size, and up to three sensors: heart rate, cadence and speed (two S3+ work together).
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
-- Visual ride summary and a Progress screen with weekly trends and the build-up toward a 65 km ride.
+- Visual ride summary and a Progress screen: totals for the week, month, year and all time, records, km per week, month or year, and an optional long-ride goal with a gentle build-up (your pace: +5%, +10% or +15% a week, with an easy week every 4th).
 - Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/OpenBikeRide.
 
 **Download**

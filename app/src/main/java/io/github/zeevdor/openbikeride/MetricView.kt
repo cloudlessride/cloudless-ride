@@ -105,7 +105,6 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
         strokeWidth = 2f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(150, 150, 150) }
-    private val linePaint = Paint().apply { color = Color.rgb(42, 42, 42); strokeWidth = 1 * dp }
     private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(70, 70, 70); style = Paint.Style.STROKE }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 110, 110); textAlign = Paint.Align.CENTER }
     private val trendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -113,8 +112,28 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
         color = Color.rgb(190, 190, 190); textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum"
     }
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Each tile is a card with rounded corners; everything inside is clipped to it.
+    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(20, 20, 20) }
+    private val cardEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(46, 46, 46); style = Paint.Style.STROKE; strokeWidth = 1 * dp
+    }
+    private val cardClip = Path()
 
     override fun onDraw(c: Canvas) {
+        if (focusedMode) { drawContent(c); return }
+        val w = width.toFloat(); val h = height.toFloat()
+        val gap = 3 * dp; val r = 12 * dp
+        c.drawRoundRect(gap, gap, w - gap, h - gap, r, r, cardPaint)
+        cardClip.reset()
+        cardClip.addRoundRect(gap, gap, w - gap, h - gap, r, r, Path.Direction.CW)
+        c.save()
+        c.clipPath(cardClip)
+        drawContent(c)
+        c.restore()
+        c.drawRoundRect(gap + dp / 2, gap + dp / 2, w - gap - dp / 2, h - gap - dp / 2, r, r, cardEdge)
+    }
+
+    private fun drawContent(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         // Extras grow with the cell, so they keep up when the cell is shown alone and large.
         val k = (min(w, h) / (170 * dp)).coerceIn(1f, 2.5f)
@@ -123,10 +142,6 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
             c.drawRoundRect(dp, dp, w - dp, h - dp, 8 * dp, 8 * dp, framePaint)
             hintPaint.textSize = 12 * dp
             c.drawText("double-tap to go back", w / 2, h - 6 * dp, hintPaint)
-        } else {
-            // 1 dp grid lines on the right and bottom edges
-            c.drawLine(w - dp / 2, 0f, w - dp / 2, h, linePaint)
-            c.drawLine(0f, h - dp / 2, w, h - dp / 2, linePaint)
         }
 
         if (routeMode) RouteMap.draw(c, w, h, k, dp, focusedMode, northUp || preview, preview)
@@ -183,12 +198,12 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
             subPaint.textSize = 17 * dp * k
             // Shrink to fit the cell width; sit above the zone bar when there is one.
             while (subPaint.measureText(t) > w * 0.92f && subPaint.textSize > 9 * dp) subPaint.textSize -= 0.5f * dp
-            val above = if (zoneHigh > 0) (if (focusedMode) 42 else 24) else (if (focusedMode) 36 else 10)
+            val above = if (zoneHigh > 0) (if (focusedMode) 42 else 24) else (if (focusedMode) 36 else 15)   // clear of the goal bar
             c.drawText(t, w / 2, h - above * dp * k, subPaint)
         }
         goalFraction?.let { f ->
             // Enlarged: sit above the "double-tap to go back" hint, not across it.
-            val y = if (focusedMode) h - 24 * dp else h - 3 * dp * k
+            val y = if (focusedMode) h - 24 * dp else h - 8 * dp * k   // inside the card's edge
             val x0 = w * 0.08f; val x1 = w * 0.92f
             barPaint.strokeWidth = 3 * dp * k
             barPaint.color = Color.rgb(51, 51, 51); barPaint.alpha = 255

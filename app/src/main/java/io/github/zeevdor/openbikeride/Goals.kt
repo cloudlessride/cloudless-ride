@@ -98,10 +98,10 @@ object GoalStore {
         prefs(ctx).edit().putString("sets", arr.toString()).apply()
     }
 
-    /** Built-in set: the plan's next long ride distance, at an easy heart rate. */
-    fun planSet(ctx: Context): GoalSet {
+    /** Built-in set: this week's long ride from the plan. Null when there is no long-ride goal. */
+    fun planSet(ctx: Context): GoalSet? {
         val rides = try { HistoryStore.load(ctx) } catch (_: Exception) { emptyList() }
-        val km = Plan.nextLongRideKm(rides, System.currentTimeMillis())
+        val km = Plan.next(rides, System.currentTimeMillis(), Plan.settings(ctx))?.km ?: return null
         return GoalSet.empty().apply { get(GoalType.DISTANCE).apply { on = true; value = km } }
     }
 }

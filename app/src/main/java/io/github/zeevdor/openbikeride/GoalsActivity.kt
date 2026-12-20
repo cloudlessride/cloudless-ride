@@ -207,16 +207,19 @@ class GoalsActivity : Activity() {
 
     private fun loadSet() {
         val saved = GoalStore.sets(this)
+        // The plan's long ride is offered only when a long-ride goal is set (in Progress).
         val plan = GoalStore.planSet(this)
-        val names = listOf("Plan: next long ride (${plan.shortText()})") +
+        val first = if (plan != null) 1 else 0
+        val names = (if (plan != null) listOf("Plan: this week's long ride (${plan.shortText()})") else emptyList()) +
             saved.map { "${it.first}  (${it.second.shortText().ifEmpty { "no goals" }})" } +
             (if (saved.isNotEmpty()) listOf("Delete a saved set") else emptyList())
+        if (names.isEmpty()) { toast("No saved goal sets yet. Save one first, or set a long-ride goal in Progress."); return }
         AlertDialog.Builder(this).setTitle("Load goals")
             .setItems(names.toTypedArray()) { _, i ->
                 when {
-                    i == 0 -> { set = plan; save(); render() }
-                    i <= saved.size -> { set = saved[i - 1].second.copy(); save(); render()
-                        toast("Loaded ${saved[i - 1].first}") }
+                    plan != null && i == 0 -> { set = plan; save(); render() }
+                    i - first < saved.size -> { set = saved[i - first].second.copy(); save(); render()
+                        toast("Loaded ${saved[i - first].first}") }
                     else -> deleteSet(saved.map { it.first })
                 }
             }.show()
