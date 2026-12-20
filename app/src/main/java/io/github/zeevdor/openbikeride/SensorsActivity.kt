@@ -210,6 +210,8 @@ class SensorsActivity : Activity() {
     }
 
     private val pairTimeout = Runnable {
+        // onPause already cancels this; the guard is a second line of defence.
+        if (isFinishing || isDestroyed) return@Runnable
         val g = pairing ?: return@Runnable
         val f = found[g.device.address]
         cancelPairing()
