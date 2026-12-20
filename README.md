@@ -16,6 +16,7 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 
 - Live ride screen: heart rate, cadence, speed, climb with elevation, time, distance, with zone colours, trend arrows and sensor status.
 - Goals per ride (distance, moving time, out and back, time in heart rate zone, time at a cadence, climbing), saved sets.
+- Bike profiles with wheel size, and up to three sensors: heart rate, cadence and speed (two S3+ work together).
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
 - Visual ride summary and a Progress screen with weekly trends and the build-up toward a 65 km ride.
 - Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/OpenBikeRide.
@@ -62,8 +63,9 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 
 - If the Fitbit Air never connects, its live sharing may not work with this app while Google Health is also using it. A Bluetooth chest strap is the fallback, the app reads it with no changes.
 - Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Open Bike Ride (exercise).
-- Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. To change sensors, tap "Pair new sensors" (it is hidden during a ride). Pair at home, not at a group ride.
-- The app connects to one speed/cadence sensor. If that S3+ is switched to speed mode, it uses it for speed (and you lose cadence). Two S3+ at once is not supported yet. Wheel size is set in RideService.kt (WHEEL_CIRCUMFERENCE_M), now 2.30 m for a 29x2.25 front tyre. Measure one roll-out for best accuracy.
+- Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. The Sensors screen (hidden during a ride) shows each sensor's battery and when it last connected, and finds and pairs new ones. Pair at home, not at a group ride.
+- Speed sensor (optional): a second S3+ in speed mode on the wheel hub. Pair it on the Sensors screen: its first data tells the app whether it is in cadence or speed mode. With it, speed and distance come from the wheel, with GPS taking over if the wheel sensor goes quiet. Without it, GPS gives speed.
+- Bikes: tap the bike button next to Start to choose the bike, or "Edit bikes" for name, type and wheel size (pick the tyre or type the circumference in mm). Each ride records its bike, and Progress can show one bike's rides. After a ride with a speed sensor and good GPS (3 km or more), the summary checks the wheel size and offers a correction.
 - Stop needs two taps within 3 seconds, so a bump can't end the ride.
 - The screen stays on only while recording.
 - Speed needs precise location. If you chose "approximate", turn on precise location for the app.

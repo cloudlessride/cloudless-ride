@@ -54,6 +54,23 @@ class HistoryActivity : Activity() {
     }
 
     private var showAll = false
+    /** Bike filter: null = all bikes, "" = rides from before bikes were recorded. */
+    private var bikeFilter: String? = null
+    private var allRides: List<RideStats> = emptyList()
+
+    private fun bikeLabel(b: String?) = when (b) { null -> "All bikes"; "" -> "No bike recorded"; else -> b }
+
+    private fun chooseBike() {
+        val names = (BikeStore.all(this).map { it.csvName } + allRides.map { it.bike }).distinct()
+            .sortedWith(compareBy({ it.isEmpty() }, { it.lowercase(Locale.getDefault()) }))
+        val options = listOf<String?>(null) + names
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Show rides of")
+            .setItems(options.map { bikeLabel(it) }.toTypedArray()) { _, i ->
+                bikeFilter = options[i]; showAll = false; render(allRides)
+            }
+            .show()
+    }
 
     /** Pick ride CSVs, for example from Downloads/RideCadence of the earlier app. */
     private fun pickRides() {
@@ -107,7 +124,9 @@ class HistoryActivity : Activity() {
             into.addView(this)
         }
 
-    private fun render(rides: List<RideStats>) {
+    private fun render(everyRide: List<RideStats>) {
+        allRides = everyRide
+        val rides = bikeFilter?.let { f -> everyRide.filter { it.bike == f } } ?: everyRide
         body.removeAllViews()
         val now = System.currentTimeMillis()
         text("\u2190 Back", 17f, Color.LTGRAY).apply {
@@ -120,9 +139,18 @@ class HistoryActivity : Activity() {
             setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             setOnClickListener { pickRides() }
         }
+        // Bike filter, once there is more than one bike (or rides from more than one)
+        val bikeCount = (BikeStore.all(this).map { it.csvName } + everyRide.map { it.bike }).distinct().size
+        if (bikeCount > 1 || bikeFilter != null) {
+            text("Bike: ${bikeLabel(bikeFilter)}  \u25BE", 16f, Zones.BLUE, bold = true).apply {
+                setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+                setOnClickListener { chooseBike() }
+            }
+        }
 
         if (rides.isEmpty()) {
-            text("No complete rides yet. After your next ride, it shows up here.", 16f)
+            text(if (bikeFilter != null) "No rides on this bike yet."
+                 else "No complete rides yet. After your next ride, it shows up here.", 16f)
             return
         }
 
@@ -188,7 +216,8 @@ class HistoryActivity : Activity() {
                 }
             }
             body.addView(item)
-            text("$date  \u203A", 15f, bold = true, into = item)
+            val bikeTag = if (bikeCount > 1 && bikeFilter == null && r.bike.isNotEmpty()) "  \u00B7  ${r.bike}" else ""
+            text("$date$bikeTag  \u203A", 15f, bold = true, into = item)
             text(String.format(Locale.US, "%.1f km  %d:%02d  %.1f km/h  climb %.0f m",
                 r.distanceM / 1000, h, m, r.avgSpeedKmh, r.climbM), 15f, Color.LTGRAY, into = item)
             val hr = r.hrAvg?.let { "HR $it (in zone ${r.pct(r.hrIn, r.hrCount)}%)" } ?: "HR --"
@@ -203,7 +232,7 @@ class HistoryActivity : Activity() {
         if (newestFirst.size > shown.size) {
             text("Show all ${newestFirst.size} rides", 16f, Zones.BLUE).apply {
                 setPadding(0, (10 * dp).toInt(), 0, (20 * dp).toInt())
-                setOnClickListener { showAll = true; render(rides) }
+                setOnClickListener { showAll = true; render(everyRide) }
             }
         }
     }

@@ -2,6 +2,16 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.17: bikes and two sensors
+
+- Bikes: name, type and wheel size (tyre list, or circumference in mm). Choose the bike with the button next to Start. "MTB 29er" (29 x 2.25, 2305 mm) is set up for you.
+- Each ride records its bike: a `bike` column in the CSV, and the summary title. Progress gets a bike filter once there is more than one bike. Rides keep the name they were ridden with, so renaming a bike starts a new name in Progress.
+- Two S3+ at once: one for cadence, one for speed. The mode is read from the sensor's data, and corrected if you switch a sensor's mode or swap them. A combined speed/cadence sensor fills both roles.
+- Sensors screen (replaces "Pair new sensors"): heart rate, cadence and speed sensors with battery, last connected and Forget; find and pair new sensors.
+- Speed from the wheel sensor when present; GPS takes over if it goes quiet while you are moving. A SPD pill shows when a speed sensor is paired.
+- Wheel size check: after a ride with a speed sensor and at least 3 km of good GPS, the summary compares the two and offers the corrected size if they differ by more than 2%.
+- A speed sensor is never picked up automatically during a ride, only on the Sensors screen.
+
 ## Version 0.16: GPS light, clearer track
 
 - GPS pill next to HR and CAD: green within 10 m, amber 10 to 25 m, red worse than 25 m or no fix for 5 s, grey off. It shows the accuracy, e.g. "GPS ±6 m" (Android's estimate: your true position is within that distance about two times in three).

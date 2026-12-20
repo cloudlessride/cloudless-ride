@@ -305,6 +305,8 @@ class SensorPills(ctx: Context) : View(ctx) {
     var hrState = State.OFF; var cadState = State.OFF
     var cadBattery: Int? = null; var hrBattery: Int? = null
     var gpsState = State.OFF; var gpsLabel = "GPS"
+    /** Speed sensor pill, only when one is paired. */
+    var showSpd = false; var spdState = State.OFF; var spdBattery: Int? = null
     var rightText = ""
     enum class State(val color: Int) {
         OK(Color.rgb(76, 175, 80)), WAIT(Color.rgb(255, 179, 0)), BAD(Color.rgb(229, 57, 53)), OFF(Color.rgb(90, 90, 90))
@@ -330,6 +332,7 @@ class SensorPills(ctx: Context) : View(ctx) {
         }
         pill("HR", hrState, hrBattery)
         pill("CAD", cadState, cadBattery)
+        if (showSpd) pill("SPD", spdState, spdBattery)
         pill(gpsLabel, gpsState, null)
         // The right-hand text only if it fits beside the pills.
         if (rightText.isNotEmpty() && x + text.measureText(rightText) + 4 * dp < width) {
