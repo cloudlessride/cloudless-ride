@@ -39,13 +39,23 @@ object RideState {
     @Volatile var distanceM = 0.0
     @Volatile var elapsedS = 0L
     @Volatile var hrStatus = "off"
-    @Volatile var cscStatus = "off"
+    @Volatile var cscStatus = "off"        // the cadence sensor
+    @Volatile var spdStatus = "off"        // the speed sensor, if one is paired
+    @Volatile var spdPaired = false
+    @Volatile var spdBattery: Int? = null
+    /** The bike of the current or last ride, and the wheel size check after Stop. */
+    @Volatile var bikeName = ""
+    @Volatile var wheelCheck: WheelCheck? = null
     @Volatile var message = ""
     @Volatile var hrBattery: Int? = null
     @Volatile var cscBattery: Int? = null
     /** Totals of the ride that just ended, shown as the summary. */
     @Volatile var summary: RideStats? = null
 }
+
+/** Wheel distance compared with GPS distance over one ride (percent: + means the wheel reads long). */
+data class WheelCheck(val bikeId: String, val bikeName: String, val currentMm: Int, val suggestedMm: Int,
+                      val percent: Double, val gpsM: Double)
 
 /** Growable list of floats without boxing (the track can reach thousands of points). */
 class FloatList {

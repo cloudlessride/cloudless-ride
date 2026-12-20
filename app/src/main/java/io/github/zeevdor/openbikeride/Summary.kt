@@ -84,10 +84,12 @@ object RideReader {
         if (lines.size < 3) return null
         val header = lines[0].split(',')
         val elevCol = header.indexOf("elevation_m")
+        val bikeCol = header.indexOf("bike")
         val rows = lines.drop(1).map { it.split(',') }.filter { it.size >= 11 }
         if (rows.isEmpty()) return null
         val start = try { Instant.parse(rows[0][0]).toEpochMilli() } catch (_: Exception) { return null }
         val stats = RideStats(name, start)
+        if (bikeCol >= 0) stats.bike = rows[0].getOrNull(bikeCol).orEmpty()
         val b = RideSeries.Builder()
         var lastEl = 0L
         for (r in rows) {
@@ -125,7 +127,7 @@ object SummaryBuilder {
         val date = Instant.ofEpochMilli(st.startMs).atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.getDefault()))
         root.addView(txt(date, 20f, bold = true))
-        root.addView(txt("Ride summary", 13f, Color.rgb(138, 138, 138)))
+        root.addView(txt(if (st.bike.isNotEmpty()) "Ride summary \u00B7 ${st.bike}" else "Ride summary", 13f, Color.rgb(138, 138, 138)))
 
         // Goals as chips
         if (goalLines.isNotEmpty()) {
@@ -216,7 +218,8 @@ object SummaryBuilder {
             root.addView(txt(parts.joinToString("   "), 14f, Color.rgb(221, 221, 221)))
         }
 
-        val batt = listOfNotNull(st.cscBattery?.let { "cadence sensor $it%" }, st.hrBattery?.let { "heart rate $it%" })
+        val batt = listOfNotNull(st.cscBattery?.let { "cadence sensor $it%" }, st.spdBattery?.let { "speed sensor $it%" },
+            st.hrBattery?.let { "heart rate $it%" })
         if (batt.isNotEmpty()) root.addView(txt("Battery: ${batt.joinToString(", ")}", 13f, Color.rgb(170, 170, 170)).apply {
             setPadding(0, (12 * dp).toInt(), 0, 0) })
         root.addView(txt("Next long ride: $nextKm km (goal ${Plan.GOAL_KM} km)", 14f, Color.rgb(221, 221, 221)).apply {

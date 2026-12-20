@@ -35,14 +35,19 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         const val ACTION_START = "start"
         const val ACTION_STOP = "stop"
         private const val CHANNEL = "ride"
-        // Wheel circumference, only used if the S3+ is switched to speed mode.
-        // 29x2.25 front tyre is about 2.30 m. Best: measure one roll-out of the wheel.
-        private const val WHEEL_CIRCUMFERENCE_M = 2.30
+        // Wheel check: only stretches where both wheel and GPS are reliable count.
+        private const val CHECK_MIN_KMH = 8.0
+        private const val CHECK_MIN_GPS_M = 3000.0
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var ble: BleSensors
-    private var csc = CscCalc(WHEEL_CIRCUMFERENCE_M)
+    // One calculator per speed/cadence sensor (cadence and speed can be two S3+).
+    private val calcs = mutableMapOf<String, CscCalc>()
+    private val cscAtBy = mutableMapOf<String, Long>()
+    private var bike = Bike("", "", "", 2305)
+    private var checkWheelM = 0.0
+    private var checkGpsM = 0.0
     private var grade = GradeCalc()
     private var file: RideFile? = null
     private val cadence = CadenceSamples()
@@ -56,13 +61,9 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
     private var gpsAt = 0L
     private var lat: Double? = null
     private var lon: Double? = null
-    private var cscConnected = false
-    private var hrLinked = false
-    private var hrBase = "off"
-    private var cscBase = "off"
-    private var cscAt = 0L
-    private var hrLinkedAt = 0L
-    private var cscLinkedAt = 0L
+    /** Link state per role (heart rate, cadence, speed). */
+    private class Link { var linked = false; var base = "off"; var linkedAt = 0L }
+    private val links = SensorStore.ROLES.associateWith { Link() }
     private var gpsLogged = false
     private var rideName = ""
     private var distanceM = 0.0
@@ -100,18 +101,25 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         val name = "$rideName.csv"
         file = try { RideFile(this, name) } catch (e: Exception) { DebugLog.add("CSV file failed: ${e.message}"); null }
         DebugLog.add(if (file != null) "recording to Downloads/OpenBikeRide/$name" else "recording WITHOUT a file")
-        file?.line("time,elapsed_s,heart_rate,cadence_rpm,speed_kmh,speed_source,distance_m,altitude_m,grade_pct,lat,lon,elevation_m")
+        bike = BikeStore.active(this)
+        DebugLog.add("bike: ${bike.name}, wheel ${bike.circumferenceMm} mm")
+        file?.line("time,elapsed_s,heart_rate,cadence_rpm,speed_kmh,speed_source,distance_m,altitude_m,grade_pct,lat,lon,elevation_m,bike")
         getSharedPreferences("app", 0).edit().putString("lastRide", file?.uri?.toString()).apply()
 
         // Fresh start for every ride, even if the service is reused.
-        csc = CscCalc(WHEEL_CIRCUMFERENCE_M); grade = GradeCalc()
+        calcs.clear(); cscAtBy.clear(); grade = GradeCalc()
         distanceM = 0.0; lastGrade = null
         hrBpm = null; hrAt = 0; gpsSpeedKmh = null; gpsAt = 0
-        lat = null; lon = null; cscConnected = false
-        hrLinked = false; cscAt = 0; gpsLogged = false
+        lat = null; lon = null
+        links.values.forEach { it.linked = false; it.base = "off"; it.linkedAt = 0 }
+        gpsLogged = false
+        checkWheelM = 0.0; checkGpsM = 0.0
         cadence.clear()
         stats = RideStats(rideName, System.currentTimeMillis())
-        RideState.summary = null; RideState.hrBattery = null; RideState.cscBattery = null
+        stats.bike = bike.csvName
+        RideState.bikeName = bike.name; RideState.wheelCheck = null
+        RideState.summary = null; RideState.hrBattery = null; RideState.cscBattery = null; RideState.spdBattery = null
+        RideState.spdPaired = SensorStore.address(this, SensorStore.SPD) != null
 
         elevation?.close()
         elevation = Elevation(this)
@@ -168,19 +176,36 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             val wall = System.currentTimeMillis()
             val dt = (now - lastTickElapsed) / 1000.0
             lastTickElapsed = now
-            csc.decay(now)
+            calcs.values.forEach { it.decay(now) }
+            val cadAddr = SensorStore.address(this@RideService, SensorStore.CAD)
+            val spdAddr = SensorStore.address(this@RideService, SensorStore.SPD)
+            val cadCalc = cadAddr?.let { calcs[it] }
+            val spdCalc = spdAddr?.let { calcs[it] }
 
-            // Speed: wheel sensor if present, otherwise GPS.
+            // Speed: the wheel sensor while it works, otherwise GPS. If the wheel sensor
+            // goes quiet (or reads 0) while GPS shows you moving, GPS takes over for that stretch.
+            val gpsFresh = now - gpsAt < 3000
+            val gps = if (gpsFresh) gpsSpeedKmh else null
+            val wheel = if (links.getValue(SensorStore.SPD).linked && spdCalc?.wheelSeen == true &&
+                            now - (spdAddr?.let { cscAtBy[it] } ?: 0L) < 5000) spdCalc.speedKmh else null
+            val wheelStuck = wheel != null && wheel < 1.0 && (gps ?: 0.0) > 5.0
             val speed: Double?; val source: String
-            if (cscConnected && csc.wheelSeen) { speed = csc.speedKmh; source = "wheel" }
-            else if (now - gpsAt < 3000) { speed = gpsSpeedKmh; source = "GPS" }
+            if (wheel != null && !wheelStuck) { speed = wheel; source = "wheel" }
+            else if (gps != null) { speed = gps; source = "GPS" }
             else { speed = null; source = "" }
+
+            // Wheel check: compare wheel and GPS distance where both are reliable.
+            val acc = RideState.gpsAccuracyM
+            if (wheel != null && gps != null && wheel > CHECK_MIN_KMH && gps > CHECK_MIN_KMH &&
+                acc != null && acc <= 10f && now - RideState.gpsFixAt < 2000) {
+                checkWheelM += wheel / 3.6 * dt; checkGpsM += gps / 3.6 * dt
+            }
 
             if (speed != null && speed > 1.0) distanceM += speed / 3.6 * dt
             val g = grade.onTick(distanceM)
             if (speed != null && speed > 3.0 && g != null) lastGrade = g
 
-            val cad = if (cscConnected && csc.crankSeen) csc.cadence else null
+            val cad = if (links.getValue(SensorStore.CAD).linked && cadCalc?.crankSeen == true) cadCalc.cadence else null
             val hr = if (now - hrAt < 5000) hrBpm else null
             val elapsed = (now - startElapsed) / 1000
 
@@ -195,8 +220,14 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             RideState.elevationM = elevation?.metres
             // Tell apart "connected and sending" from "connected but silent".
             // 5 s grace after connecting, so there's no false warning before the first packet.
-            RideState.hrStatus = if (hrLinked && now - maxOf(hrAt, hrLinkedAt) > 5000) "connected, no data" else hrBase
-            RideState.cscStatus = if (cscConnected && now - maxOf(cscAt, cscLinkedAt) > 5000) "connected, no data" else cscBase
+            fun live(role: String, dataAt: Long): String {
+                val l = links.getValue(role)
+                return if (l.linked && now - maxOf(dataAt, l.linkedAt) > 5000) "connected, no data" else l.base
+            }
+            RideState.hrStatus = live(SensorStore.HR, hrAt)
+            RideState.cscStatus = live(SensorStore.CAD, cadAddr?.let { cscAtBy[it] } ?: 0L)
+            RideState.spdStatus = live(SensorStore.SPD, spdAddr?.let { cscAtBy[it] } ?: 0L)
+            RideState.spdPaired = spdAddr != null
 
             file?.line(buildString {
                 append(Instant.ofEpochMilli(wall)).append(',').append(elapsed).append(',')
@@ -206,7 +237,8 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
                 append(grade.altitudeM?.let { f1(it) } ?: "").append(',')
                 append(lastGrade?.let { f1(it) } ?: "").append(',')
                 append(lat ?: "").append(',').append(lon ?: "").append(',')
-                append(RideState.elevationM?.let { f1(it) } ?: "")
+                append(RideState.elevationM?.let { f1(it) } ?: "").append(',')
+                append(bike.csvName)
             })
             if (elapsed % 15 == 0L) file?.flush()
             if (cad != null) cadence.add(wall, cad)
@@ -243,7 +275,8 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         val savedText = if (csvSaved) "Ride saved to Downloads/OpenBikeRide."
                         else "Warning: the ride file could NOT be saved (storage problem)."
         DebugLog.add("ride stopped")
-        stats.hrBattery = RideState.hrBattery; stats.cscBattery = RideState.cscBattery
+        stats.hrBattery = RideState.hrBattery; stats.cscBattery = RideState.cscBattery; stats.spdBattery = RideState.spdBattery
+        RideState.wheelCheck = wheelCheck()
         goalTracker?.let { gt ->
             val ps = gt.progress(stats)
             stats.goalsMet = ps.count { it.done }; stats.goalsTotal = ps.size
@@ -275,12 +308,22 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         }
     }
 
+    /** After a ride with enough good GPS: how far the wheel size is off, if a speed sensor was used. */
+    private fun wheelCheck(): WheelCheck? {
+        if (checkGpsM < CHECK_MIN_GPS_M || checkWheelM <= 0) return null
+        val ratio = checkWheelM / checkGpsM
+        val suggested = (bike.circumferenceMm / ratio).toInt().coerceIn(Bike.MIN_MM, Bike.MAX_MM)
+        DebugLog.add(String.format(Locale.US, "wheel check: wheel %.0f m, GPS %.0f m, ratio %.3f, suggest %d mm",
+            checkWheelM, checkGpsM, ratio, suggested))
+        return WheelCheck(bike.id, bike.name, bike.circumferenceMm, suggested, (ratio - 1) * 100, checkGpsM)
+    }
+
     private fun stopSensors() {
         elevation?.close()
         if (::ble.isInitialized) ble.stop()
         getSystemService(LocationManager::class.java).removeUpdates(this)
         getSystemService(SensorManager::class.java).unregisterListener(this)
-        RideState.hrStatus = "off"; RideState.cscStatus = "off"
+        RideState.hrStatus = "off"; RideState.cscStatus = "off"; RideState.spdStatus = "off"
         RideState.gpsAccuracyM = null   // GPS is off after Stop: grey, not a stale fix or "GPS lost"
     }
 
@@ -292,22 +335,27 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
 
     // Sensor callbacks
     override fun onHeartRate(bpm: Int) { hrBpm = bpm; hrAt = SystemClock.elapsedRealtime() }
-    override fun onCscData(value: ByteArray) {
-        cscAt = SystemClock.elapsedRealtime()
-        csc.update(value, cscAt)
-    }
-    override fun onStatus(kind: String, connected: Boolean, text: String) {
+    override fun onCscData(address: String, value: ByteArray) {
         val now = SystemClock.elapsedRealtime()
-        if (kind == BleSensors.HR) {
-            if (connected && !hrLinked) hrLinkedAt = now
-            hrLinked = connected; hrBase = text; RideState.hrStatus = text
-        } else {
-            if (connected && !cscConnected) cscLinkedAt = now
-            cscConnected = connected; cscBase = text; RideState.cscStatus = text
+        cscAtBy[address] = now
+        calcs.getOrPut(address) { CscCalc(bike.circumferenceMm / 1000.0) }.update(value, now)
+    }
+    override fun onStatus(role: String, connected: Boolean, text: String) {
+        val l = links[role] ?: return
+        if (connected && !l.linked) l.linkedAt = SystemClock.elapsedRealtime()
+        l.linked = connected; l.base = text
+        when (role) {
+            SensorStore.HR -> RideState.hrStatus = text
+            SensorStore.CAD -> RideState.cscStatus = text
+            else -> RideState.spdStatus = text
         }
     }
-    override fun onBattery(kind: String, percent: Int) {
-        if (kind == BleSensors.HR) RideState.hrBattery = percent else RideState.cscBattery = percent
+    override fun onBattery(role: String, percent: Int) {
+        when (role) {
+            SensorStore.HR -> RideState.hrBattery = percent
+            SensorStore.CAD -> RideState.cscBattery = percent
+            else -> RideState.spdBattery = percent
+        }
     }
     override fun onLocationChanged(location: Location) {
         if (location.hasAccuracy()) RideState.gpsFix(location.accuracy)

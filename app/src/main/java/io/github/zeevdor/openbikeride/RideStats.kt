@@ -30,7 +30,10 @@ class RideStats(val name: String, val startMs: Long) {
     var goalsMet = 0
     var goalsTotal = 0
     var cscBattery: Int? = null
+    var spdBattery: Int? = null
     var hrBattery: Int? = null
+    /** Bike name as recorded (empty for rides before 0.17). */
+    var bike = ""
 
     private var climbRef: Double? = null
 
@@ -71,7 +74,7 @@ class RideStats(val name: String, val startMs: Long) {
     fun toLine() = listOf(
         name, startMs, seconds, movingSeconds, String.format(Locale.US, "%.0f", distanceM),
         String.format(Locale.US, "%.0f", climbM), hrCount, hrSum, hrMax, hrBelow, hrIn, hrAbove,
-        cadCount, cadSum, cadBelow, cadIn, cadAbove, goalsMet, goalsTotal
+        cadCount, cadSum, cadBelow, cadIn, cadAbove, goalsMet, goalsTotal, Bike.csvSafe(bike)
     ).joinToString(",")
 
     companion object {
@@ -85,6 +88,7 @@ class RideStats(val name: String, val startMs: Long) {
                 cadCount = f[12].toLong(); cadSum = f[13].toLong()
                 cadBelow = f[14].toLong(); cadIn = f[15].toLong(); cadAbove = f[16].toLong()
                 if (f.size >= 19) { goalsMet = f[17].toInt(); goalsTotal = f[18].toInt() }
+                if (f.size >= 20) bike = f[19]
             }
         } catch (_: Exception) { null }
     }
@@ -140,10 +144,12 @@ object HistoryStore {
     /** Rebuild the totals from a ride file. Files with gaps (from the 0.5 bug) are skipped. */
     private fun parse(name: String, lines: List<String>): RideStats? {
         if (lines.firstOrNull()?.startsWith(RIDE_HEADER) != true) return null
+        val bikeCol = lines[0].split(',').indexOf("bike")
         val rows = lines.drop(1).map { it.split(',') }.filter { it.size >= 9 }
         if (rows.size < 60) return null
         val start = try { Instant.parse(rows[0][0]).toEpochMilli() } catch (_: Exception) { return null }
         val stats = RideStats(name, start)
+        if (bikeCol >= 0) stats.bike = rows[0].getOrNull(bikeCol).orEmpty()
         for (r in rows) {
             stats.add(
                 elapsedS = r[1].toLongOrNull() ?: continue,

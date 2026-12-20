@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var startBtn: Button
     private lateinit var stopBtn: Button
     private lateinit var goalsBtn: Button
+    private lateinit var bikeBtn: Button
     private lateinit var offRideRows: LinearLayout
 
     private lateinit var hrCell: MetricView
@@ -154,6 +155,8 @@ class MainActivity : Activity() {
         if (!RideState.recording) RideState.route = RouteStore.load(this)
         val gs = GoalStore.current(this)
         goalsBtn.text = if (gs.active.isEmpty()) "Goals: none" else "Goals: ${gs.active.size}"
+        SensorStore.migrate(this)
+        bikeBtn.text = BikeStore.active(this).name
         reloadHistory()
         handler.post(refresh)
     }
@@ -241,6 +244,9 @@ class MainActivity : Activity() {
         pills.cadState = SensorPills.stateOf(s.cscStatus)
         pills.hrBattery = s.hrBattery
         pills.cadBattery = s.cscBattery
+        pills.showSpd = if (riding) s.spdPaired else SensorStore.address(this, SensorStore.SPD) != null
+        pills.spdState = SensorPills.stateOf(s.spdStatus)
+        pills.spdBattery = s.spdBattery
         // GPS warm-up only on the ready-to-ride screen: never during a ride (the service runs
         // GPS then; this also closes the gap right after Start), and not while the summary shows.
         // Decided before the GPS pill is drawn, so the pill shows this tick's state.
@@ -302,6 +308,7 @@ class MainActivity : Activity() {
         // Buttons: only Stop while riding
         startBtn.visibility = if (riding) View.GONE else View.VISIBLE
         goalsBtn.visibility = startBtn.visibility
+        bikeBtn.visibility = startBtn.visibility
         offRideRows.visibility = if (riding) View.GONE else View.VISIBLE
         stopBtn.visibility = if (riding) View.VISIBLE else View.GONE
 
@@ -322,15 +329,18 @@ class MainActivity : Activity() {
         }
 
         // Status line: only when something needs attention, or Debug is on
-        val allGood = s.hrStatus == "connected" && s.cscStatus == "connected"
+        val allGood = s.hrStatus == "connected" && s.cscStatus == "connected" &&
+            (!s.spdPaired || s.spdStatus == "connected")
+        val sensorLine = "Heart rate: ${s.hrStatus}    Cadence: ${s.cscStatus}" +
+            if (s.spdPaired) "    Speed: ${s.spdStatus}" else ""
         when {
             debugOn -> {
                 status.visibility = View.VISIBLE; status.textSize = 11f
-                status.text = "Heart rate: ${s.hrStatus}    Cadence: ${s.cscStatus}\n${s.message}\n" + DebugLog.last(8)
+                status.text = "$sensorLine\n${s.message}\n" + DebugLog.last(8)
             }
             riding && !allGood -> {
                 status.visibility = View.VISIBLE; status.textSize = 15f
-                status.text = "Heart rate: ${s.hrStatus}    Cadence: ${s.cscStatus}"
+                status.text = sensorLine
             }
             !riding && s.message.isNotEmpty() && !showSummary -> {
                 status.visibility = View.VISIBLE; status.textSize = 15f
@@ -373,6 +383,37 @@ class MainActivity : Activity() {
         summaryContent.removeAllViews()
         summaryContent.addView(SummaryBuilder.build(this, st, RideState.series, RideState.goalLines,
             RideState.routeSummary, previous, goalKm, RideState.message))
+        RideState.wheelCheck?.let { summaryContent.addView(wheelCheckView(it)) }
+    }
+
+    /** Wheel size check after a ride with a speed sensor: offer the corrected size. */
+    private fun wheelCheckView(w: WheelCheck): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (14 * dp).toInt(), 0, 0)
+        }
+        fun line(s: String, size: Float, color: Int) = TextView(this).apply { text = s; textSize = size; setTextColor(color) }
+        box.addView(line("WHEEL SIZE CHECK", 12f, Color.rgb(138, 138, 138)).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+        val km = String.format(Locale.US, "%.1f", w.gpsM / 1000)
+        if (kotlin.math.abs(w.percent) <= 2.0) {
+            box.addView(line(String.format(Locale.US, "Wheel and GPS agree within %.1f%% over %s km. %s is set right (%d mm).",
+                kotlin.math.abs(w.percent), km, w.bikeName, w.currentMm), 14f, Color.rgb(221, 221, 221)))
+            return box
+        }
+        val bike = BikeStore.all(this).firstOrNull { it.id == w.bikeId }
+        box.addView(line(String.format(Locale.US, "The wheel read %.1f%% %s than GPS over %s km. Set %s to %d mm (now %d mm)?",
+            kotlin.math.abs(w.percent), if (w.percent > 0) "longer" else "shorter", km, w.bikeName, w.suggestedMm, w.currentMm),
+            14f, Color.rgb(221, 221, 221)))
+        if (bike != null && bike.circumferenceMm == w.suggestedMm)
+            box.addView(line("Saved: ${w.suggestedMm} mm.", 14f, Color.rgb(143, 214, 148)))
+        else if (bike != null && bike.circumferenceMm == w.currentMm) box.addView(Button(this).apply {
+            text = "Set ${w.suggestedMm} mm"
+            setOnClickListener {
+                BikeStore.put(this@MainActivity, bike.copy(circumferenceMm = w.suggestedMm))
+                text = "Saved: ${w.suggestedMm} mm"; isEnabled = false
+            }
+        })
+        return box
     }
 
     private fun startRide() {
@@ -449,6 +490,20 @@ class MainActivity : Activity() {
         listOf(timeCell, distCell).filter { it.width > 0 }.forEach {
             it.valueSizePx = it.fittingSize(it.width, it.height); it.invalidate()
         }
+    }
+
+    /** Pick the bike for the next ride, or open the Bikes screen. */
+    private fun bikeMenu() {
+        val bikes = BikeStore.all(this)
+        val active = BikeStore.active(this)
+        val items = bikes.map { (if (it.id == active.id) "\u2713 " else "    ") + it.name } + "Edit bikes\u2026"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Bike for the next ride")
+            .setItems(items.toTypedArray()) { _, i ->
+                if (i < bikes.size) { BikeStore.setActive(this, bikes[i].id); bikeBtn.text = bikes[i].name }
+                else startActivity(Intent(this, BikesActivity::class.java))
+            }
+            .show()
     }
 
     // Route: load a GPX as a reference for the ride, or remove it.
@@ -617,7 +672,8 @@ class MainActivity : Activity() {
         startBtn = button("Start") { startRide() }
         stopBtn = button("Stop") { stopRide() }
         goalsBtn = button("Goals") { startActivity(Intent(this@MainActivity, GoalsActivity::class.java)) }
-        root.addView(LinearLayout(this).apply { addView(startBtn); addView(goalsBtn); addView(stopBtn) })
+        bikeBtn = button("Bike") { bikeMenu() }.apply { setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END }
+        root.addView(LinearLayout(this).apply { addView(startBtn); addView(goalsBtn); addView(bikeBtn); addView(stopBtn) })
 
         offRideRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -634,10 +690,7 @@ class MainActivity : Activity() {
                     (it as Button).text = if (debugOn) "Debug: on" else "Debug: off"
                 })
                 addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
-                addView(button("Pair new sensors") {
-                    BleSensors.forget(this@MainActivity)
-                    toast("Old sensors forgotten. Wake the new sensors, then tap Start: the app pairs with the first ones it finds.")
-                })
+                addView(button("Sensors") { startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) })
             })
         }
         root.addView(offRideRows)
