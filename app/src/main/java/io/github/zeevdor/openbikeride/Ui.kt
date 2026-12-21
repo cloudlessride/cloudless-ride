@@ -79,18 +79,32 @@ object Ui {
             setOnClickListener { onClick() }
         }
 
-    /** Pills in a row that wraps onto the next line when it runs out of width. */
-    fun pillRow(ctx: Context, pills: List<View>): View {
-        val d = dp(ctx)
-        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        // Simple wrap: up to three pills per line (labels are short).
-        pills.chunked(3).forEach { line ->
-            box.addView(LinearLayout(ctx).apply {
-                line.forEach { p -> addView(p, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { rightMargin = (8 * d).toInt(); topMargin = (8 * d).toInt() }) }
-            })
+    /** Pills in a row that wraps onto the next line whenever they run out of width (long names, large fonts). */
+    fun pillRow(ctx: Context, pills: List<View>): View = Flow(ctx, (8 * dp(ctx)).toInt()).apply { pills.forEach { addView(it) } }
+
+    /** Lays children left to right, starting a new line when the next one doesn't fit. */
+    class Flow(ctx: Context, private val gap: Int) : ViewGroup(ctx) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val maxW = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            var x = 0; var y = gap; var lineH = 0
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.measure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += lineH + gap; lineH = 0 }
+                x += c.measuredWidth + gap; lineH = maxOf(lineH, c.measuredHeight)
+            }
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), y + lineH + paddingTop + paddingBottom)
         }
-        return box
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val maxW = r - l - paddingLeft - paddingRight
+            var x = 0; var y = gap; var lineH = 0
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += lineH + gap; lineH = 0 }
+                c.layout(paddingLeft + x, paddingTop + y, paddingLeft + x + c.measuredWidth, paddingTop + y + c.measuredHeight)
+                x += c.measuredWidth + gap; lineH = maxOf(lineH, c.measuredHeight)
+            }
+        }
     }
 
     /** A card row you tap: optional small icon, label, optional second line, and ›. */
@@ -164,6 +178,7 @@ object Ui {
     /** A thin three-part bar: below / in / above a zone, as shares of the time measured. */
     class ZoneStrip(ctx: Context, private val below: Long, private val inside: Long, private val above: Long) : View(ctx) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val clip = Path()
         init {
             val all = below + inside + above
             contentDescription = if (all > 0) "Heart rate in zone ${inside * 100 / all} percent, below ${below * 100 / all}, above ${above * 100 / all}"
@@ -174,7 +189,7 @@ object Ui {
             val h = height.toFloat(); val w = width.toFloat()
             if (all <= 0f) { p.color = Color.rgb(40, 40, 40); c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, p); return }
             c.save()
-            val clip = Path().apply { addRoundRect(0f, 0f, w, h, h / 2, h / 2, Path.Direction.CW) }
+            clip.reset(); clip.addRoundRect(0f, 0f, w, h, h / 2, h / 2, Path.Direction.CW)
             c.clipPath(clip)
             var x = 0f
             for ((v, col) in listOf(below to Zones.BLUE, inside to Color.rgb(232, 232, 232), above to Zones.AMBER)) {
@@ -193,9 +208,10 @@ object Ui {
             color = SOFT; style = Paint.Style.STROKE; strokeWidth = 2f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
         private val f = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SOFT }
+        private val p = Path()
         override fun onDraw(c: Canvas) {
             c.save(); c.scale(width / 24f, height / 24f)
-            val p = Path()
+            p.reset()
             when (icon) {
                 Icon.PROGRESS -> { c.drawLine(5f, 20f, 5f, 13f, s); c.drawLine(12f, 20f, 12f, 8f, s); c.drawLine(19f, 20f, 19f, 4f, s) }
                 Icon.ROUTE -> {

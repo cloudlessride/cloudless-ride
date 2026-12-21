@@ -417,8 +417,9 @@ class HistoryActivity : Activity() {
             addView(Ui.text(context, String.format(Locale.US, "%.1f km", km), 24f, bold = true))
             addView(Ui.text(context, String.format(Locale.US, "%d ride%s \u00B7 %s \u00B7 %.0f m", rs.size,
                 if (rs.size == 1) "" else "s", hm(rs.sumOf { it.seconds }), climb), 13f, Ui.SOFT))
-            contentDescription = String.format(Locale.US, "%s: %.1f kilometres, %d rides, %s, %.0f metres climbed",
-                label, km, rs.size, hm(rs.sumOf { it.seconds }), climb)
+            contentDescription = String.format(Locale.US, "%s: %.1f kilometres, %d %s, %s, %.0f metres climbed",
+                label, km, rs.size, if (rs.size == 1) "ride" else "rides", hm(rs.sumOf { it.seconds }), climb)
+            isScreenReaderFocusable = true   // read as one unit
         }
         body.addView(Ui.section(this, "Totals"))
         val totals = listOf(
@@ -452,6 +453,7 @@ class HistoryActivity : Activity() {
                     addView(Ui.text(context, date, 12f, Ui.QUIET).apply { gravity = android.view.Gravity.END })
                 })
                 contentDescription = "$label $value, $date"
+                isScreenReaderFocusable = true
             })
         }
         rides.maxByOrNull { it.distanceM }?.let { record("Longest ride", String.format(Locale.US, "%.1f km", it.distanceM / 1000), on(it)) }
@@ -546,7 +548,7 @@ class HistoryActivity : Activity() {
             body.addView(card, Ui.cardParams(this, 8))
         }
         if (newestFirst.size > shown.size) {
-            body.addView(Ui.pillRow(this, listOf(Ui.pill(this, "Show all ${newestFirst.size} rides") { showAll = true; render(everyRide) })))
+            body.addView(Ui.pillRow(this, listOf(Ui.pill(this, "Show all ${newestFirst.size} rides", null) { showAll = true; render(everyRide) })))
         }
         body.addView(View(this), LinearLayout.LayoutParams(1, (24 * dp).toInt()))
     }
@@ -596,8 +598,9 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
         color = Color.rgb(138, 138, 138); textSize = 10 * dp; textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum"
     }
     init {
-        contentDescription = "Distance per period: " + bars.filter { it.totalKm > 0 }.joinToString("; ") {
-            String.format(Locale.US, "%s %.0f km", it.label, it.totalKm) }
+        val withRides = bars.filter { it.totalKm > 0 }
+        contentDescription = if (withRides.isEmpty()) "No rides in these periods" else
+            "Distance per period: " + withRides.joinToString("; ") { String.format(Locale.US, "%s %.0f km", it.label, it.totalKm) }
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }

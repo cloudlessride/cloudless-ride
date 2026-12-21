@@ -305,7 +305,7 @@ class MainActivity : Activity() {
         pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: goalKm?.let { "plan $it km" } ?: "")
                           else ""   // the version is in About
         pills.contentDescription = "Sensors: heart rate ${s.hrStatus}, cadence ${s.cscStatus}" +
-            (if (s.spdPaired) ", speed ${s.spdStatus}" else "") + ", ${pills.gpsLabel}. Tap for details."
+            (if (pills.showSpd) ", speed ${s.spdStatus}" else "") + ", ${pills.gpsLabel}. Tap for details."
         pills.refresh()
 
         // Progress toward today's goal

@@ -36,12 +36,13 @@ class AboutActivity : Activity() {
         val card = Ui.card(this)
         card.addView(android.widget.Switch(this).apply {
             text = "Debug log"; textSize = 16f; setTextColor(Color.WHITE)
+            minimumHeight = (48 * dp).toInt()
             isChecked = prefs.getBoolean("debug", false)
             setOnCheckedChangeListener { _, on ->
                 prefs.edit().putBoolean("debug", on).apply()
                 DebugLog.enabled = on
             }
-        })
+        }, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         card.addView(Ui.text(this, "Saves a technical log with each ride. It includes your sensors' Bluetooth " +
             "addresses, so check it before sharing.", 13f, Ui.QUIET).apply { setPadding(0, (6 * dp).toInt(), 0, 0) })
         body.addView(card, Ui.cardParams(this, 4))

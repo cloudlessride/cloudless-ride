@@ -46,8 +46,8 @@ class RiderActivity : Activity() {
 
         // Heart rate zone
         section("HEART RATE ZONE (bpm)")
-        rangeRow("Low", { Zones.HR_LOW }, { Zones.HR_RANGE.first }, { Zones.HR_HIGH - 1 }) { Zones.saveHr(this, it, Zones.HR_HIGH) }
-        rangeRow("High", { Zones.HR_HIGH }, { Zones.HR_LOW + 1 }, { Zones.HR_RANGE.last }) { Zones.saveHr(this, Zones.HR_LOW, it) }
+        rangeRow("Low", "heart rate low", { Zones.HR_LOW }, { Zones.HR_RANGE.first }, { Zones.HR_HIGH - 1 }) { Zones.saveHr(this, it, Zones.HR_HIGH) }
+        rangeRow("High", "heart rate high", { Zones.HR_HIGH }, { Zones.HR_LOW + 1 }, { Zones.HR_RANGE.last }) { Zones.saveHr(this, Zones.HR_LOW, it) }
         body.addView(Button(this).apply {
             text = "Suggest from my age and resting heart rate"; isAllCaps = false
             setOnClickListener { suggest() }
@@ -55,8 +55,8 @@ class RiderActivity : Activity() {
 
         // Cadence zone
         section("CADENCE ZONE (rpm)")
-        rangeRow("Low", { Zones.CADENCE_LOW }, { Zones.CADENCE_RANGE.first }, { Zones.CADENCE_HIGH - 1 }) { Zones.saveCadence(this, it, Zones.CADENCE_HIGH) }
-        rangeRow("High", { Zones.CADENCE_HIGH }, { Zones.CADENCE_LOW + 1 }, { Zones.CADENCE_RANGE.last }) { Zones.saveCadence(this, Zones.CADENCE_LOW, it) }
+        rangeRow("Low", "cadence low", { Zones.CADENCE_LOW }, { Zones.CADENCE_RANGE.first }, { Zones.CADENCE_HIGH - 1 }) { Zones.saveCadence(this, it, Zones.CADENCE_HIGH) }
+        rangeRow("High", "cadence high", { Zones.CADENCE_HIGH }, { Zones.CADENCE_LOW + 1 }, { Zones.CADENCE_RANGE.last }) { Zones.saveCadence(this, Zones.CADENCE_LOW, it) }
 
         body.addView(Button(this).apply {
             text = "Reset to defaults (HR ${Zones.DEF_HR_LOW} to ${Zones.DEF_HR_HIGH}, cadence ${Zones.DEF_CADENCE_LOW} to ${Zones.DEF_CADENCE_HIGH})"
@@ -96,17 +96,17 @@ class RiderActivity : Activity() {
         .apply { topMargin = (top * dp).toInt() }
 
     /** "Low   [-]  115  [+]": tap the number to type it. Limits keep low below high. */
-    private fun rangeRow(label: String, get: () -> Int, min: () -> Int, max: () -> Int, set: (Int) -> Unit) {
-        val value = text(get().toString(), 24f, bold = true).apply { gravity = Gravity.CENTER }
+    private fun rangeRow(label: String, what: String, get: () -> Int, min: () -> Int, max: () -> Int, set: (Int) -> Unit) {
+        val value = text(get().toString(), 24f, bold = true).apply { gravity = Gravity.CENTER; contentDescription = "$what, tap to type" }
         fun change(to: Int) { set(to.coerceIn(min(), max())); value.text = get().toString() }
         value.setOnClickListener { typeIn(label, get(), min(), max()) { change(it) } }
         val big = (52 * dp).toInt()
         body.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, 16f), LinearLayout.LayoutParams((70 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(Button(context).apply { text = "\u2212"; setOnClickListener { change(get() - 1) } }, LinearLayout.LayoutParams(big, big))
+            addView(Button(context).apply { text = "\u2212"; contentDescription = "Decrease $what"; setOnClickListener { change(get() - 1) } }, LinearLayout.LayoutParams(big, big))
             addView(value, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(context).apply { text = "+"; setOnClickListener { change(get() + 1) } }, LinearLayout.LayoutParams(big, big))
+            addView(Button(context).apply { text = "+"; contentDescription = "Increase $what"; setOnClickListener { change(get() + 1) } }, LinearLayout.LayoutParams(big, big))
         })
     }
 

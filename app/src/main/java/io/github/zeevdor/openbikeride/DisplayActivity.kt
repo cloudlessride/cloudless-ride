@@ -103,17 +103,17 @@ class DisplayActivity : Activity() {
             if (i == count) body.addView(text("\u2014 not shown \u2014", 13f, Color.GRAY).apply {
                 gravity = Gravity.CENTER; setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             })
-            val big = (46 * dp).toInt()
+            val big = (48 * dp).toInt()
             body.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(text(if (i < count) "${i + 1}. ${k.title}" else k.title, 16f, if (i < count) Color.WHITE else Color.LTGRAY),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(Button(context).apply {
-                    text = "\u25B2"; isEnabled = i > 0
+                    text = "\u25B2"; isEnabled = i > 0; contentDescription = "Move ${k.title} up"
                     setOnClickListener { java.util.Collections.swap(order, i, i - 1); TileStore.save(this@DisplayActivity, count, order); render() }
                 }, LinearLayout.LayoutParams(big, big))
                 addView(Button(context).apply {
-                    text = "\u25BC"; isEnabled = i < order.size - 1
+                    text = "\u25BC"; isEnabled = i < order.size - 1; contentDescription = "Move ${k.title} down"
                     setOnClickListener { java.util.Collections.swap(order, i, i + 1); TileStore.save(this@DisplayActivity, count, order); render() }
                 }, LinearLayout.LayoutParams(big, big))
             })
