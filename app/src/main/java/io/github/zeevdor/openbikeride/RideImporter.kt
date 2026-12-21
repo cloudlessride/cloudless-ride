@@ -152,6 +152,7 @@ object RideImporter {
             try {
                 resolver.openInputStream(zipUri)?.use { input ->
                     Backup.eachEntry(input, byEntry.keys) { entry, data ->
+                        if (entry in written) return@eachEntry   // a repeated entry name: write the ride once
                         val c = byEntry.getValue(entry)
                         if (saveRide(ctx, c.name) { o -> data.copyTo(o) }) { csv++; written.add(entry) }
                     }

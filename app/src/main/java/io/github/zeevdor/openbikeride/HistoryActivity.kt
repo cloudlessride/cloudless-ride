@@ -144,13 +144,14 @@ class HistoryActivity : Activity() {
                                 return@chooseRestore
                             }
                             body.removeAllViews()
-                            text("Importing ${accepted.size} ride(s)...", 15f)
+                            text(if (accepted.isEmpty()) "Restoring settings..." else "Importing ${accepted.size} ride(s)...", 15f)
                             Thread {
-                                val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
+                                // Settings first, so the rides are summarised with the restored zones.
                                 groups.forEach { g -> scan.backupSettings[g]?.let { json ->
                                     try { Backup.restoreGroup(this, g, json) } catch (_: Exception) {}
                                 } }
                                 Zones.load(this)
+                                val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
                                 val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
                                 runOnUiThread {
                                     if (isFinishing || isDestroyed) return@runOnUiThread
@@ -189,8 +190,8 @@ class HistoryActivity : Activity() {
             (if (Backup.SENSORS in groups) "\nPaired sensors restored." else "")
     }
 
-    private fun showImportResult(msg: String) {
-        android.app.AlertDialog.Builder(this).setTitle("Import").setMessage(msg).setPositiveButton("OK", null).show()
+    private fun showImportResult(msg: String, title: String = "Import") {
+        android.app.AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show()
     }
 
     /**
@@ -318,7 +319,7 @@ class HistoryActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 wait.dismiss()
-                if (saved == null) { showImportResult("Export failed. Nothing was saved."); return@runOnUiThread }
+                if (saved == null) { showImportResult("Export failed. Nothing was saved.", "Export"); return@runOnUiThread }
                 android.app.AlertDialog.Builder(this)
                     .setTitle("Saved to Downloads")
                     .setMessage("${saved.fileName}\n${saved.rides} ride(s).")

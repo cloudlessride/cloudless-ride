@@ -35,7 +35,7 @@ object Backup {
     /** Setting groups that a backup may hold, and that a restore may write. */
     val SETTING_GROUPS = listOf("bikes", "rider", "plan", "display", "goals")
     const val SENSORS = "sensors"
-    /** A ride file inside a backup larger than this is skipped (protects against broken or hostile files). */
+    /** A ride file inside a backup larger than this is skipped, the others still read (protects against broken or hostile files). */
     const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
 
     private val RIDE_DIR = Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"
@@ -98,7 +98,7 @@ object Backup {
         } catch (e: Exception) {
             ctx.contentResolver.delete(uri, null, null); throw e
         }
-        return Saved(uri, fileName, rides.size)
+        return Saved(uri, nameOf(ctx, uri, fileName), rides.size)
     }
 
     /** One row per ride, for a spreadsheet or another app. No locations, no sensor addresses. */
@@ -128,7 +128,7 @@ object Backup {
         } catch (e: Exception) {
             ctx.contentResolver.delete(uri, null, null); throw e
         }
-        return Saved(uri, fileName, rides.size)
+        return Saved(uri, nameOf(ctx, uri, fileName), rides.size)
     }
 
     // --- Settings to and from JSON, keeping each value's type ---
@@ -195,11 +195,12 @@ object Backup {
                         val o = try { JSONObject(readLimited(zip, 64 * 1024)) } catch (_: Exception) { null }
                         manifest = o?.optString("format") == FORMAT
                     }
-                    rideName(e.name) != null ->
+                    rideName(e.name) != null -> try {
                         onRide(e.name, java.io.BufferedReader(java.io.InputStreamReader(LimitedStream(zip, MAX_ENTRY_BYTES))))
+                    } catch (_: TooLarge) {}   // skip this ride, go on with the next entry
                     e.name.startsWith(SETTINGS) && e.name.endsWith(".json") -> {
                         val g = e.name.removePrefix(SETTINGS).removeSuffix(".json")
-                        if (g in SETTING_GROUPS || g == SENSORS) settings[g] = readLimited(zip, 1024 * 1024)
+                        if (g in SETTING_GROUPS || g == SENSORS) try { settings[g] = readLimited(zip, 1024 * 1024) } catch (_: TooLarge) {}
                     }
                 }
             }
@@ -213,7 +214,7 @@ object Backup {
         while (true) {
             val n = zip.read(b); if (n < 0) break
             buf.write(b, 0, n)
-            if (buf.size() > max) throw IllegalStateException("entry too large")
+            if (buf.size() > max) throw TooLarge()
         }
         return buf.toString(Charsets.UTF_8.name())
     }
@@ -228,16 +229,20 @@ object Backup {
         }
     }
 
-    /** Stops reading after [max] bytes, so a hostile ZIP can't fill the phone. */
+    class TooLarge : IllegalStateException("entry too large")
+
+    /** Fails once more than [max] bytes come, so a hostile ZIP can't fill the phone. Exactly [max] is fine. */
     private class LimitedStream(private val inner: InputStream, private val max: Long) : InputStream() {
         private var count = 0L
-        override fun read(): Int {
-            if (count >= max) throw IllegalStateException("entry too large")
-            return inner.read().also { if (it >= 0) count++ }
-        }
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (count >= max) throw IllegalStateException("entry too large")
-            return inner.read(b, off, minOf(len.toLong(), max - count).toInt()).also { if (it > 0) count += it }
-        }
+        override fun read(): Int =
+            inner.read().also { if (it >= 0 && ++count > max) throw TooLarge() }
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            inner.read(b, off, len).also { if (it > 0) { count += it; if (count > max) throw TooLarge() } }
     }
+
+    /** The name the file really got (Android adds " (1)" if one with that name exists). */
+    private fun nameOf(ctx: Context, uri: Uri, fallback: String): String = try {
+        ctx.contentResolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: fallback
+    } catch (_: Exception) { fallback }
 }
