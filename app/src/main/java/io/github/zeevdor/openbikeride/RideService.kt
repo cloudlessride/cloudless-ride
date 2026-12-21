@@ -105,7 +105,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         bike = BikeStore.active(this)
         DebugLog.add("bike: ${bike.name}, wheel ${bike.circumferenceMm} mm")
         file?.line("time,elapsed_s,heart_rate,cadence_rpm,speed_kmh,speed_source,distance_m,altitude_m,grade_pct,lat,lon,elevation_m,bike")
-        getSharedPreferences("app", 0).edit().putString("lastRide", file?.uri?.toString()).apply()
+        getSharedPreferences("app", 0).edit().remove("lastRide").apply()   // no longer used (was "Share last ride")
 
         // Fresh start for every ride, even if the service is reused.
         calcs.clear(); cscAtBy.clear(); grade = GradeCalc()

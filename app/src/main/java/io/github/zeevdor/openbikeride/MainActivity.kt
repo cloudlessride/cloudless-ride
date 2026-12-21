@@ -71,6 +71,8 @@ class MainActivity : Activity() {
     private lateinit var clockCell: MetricView
     private lateinit var allCells: Map<MetricView.Kind, MetricView>
     private var gridSignature = ""
+    private var needsSizing = false       // set when the grid's rows change: size the tiles after the next layout
+    private val clockFmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
     private var focused: MetricView? = null
     private var wasRiding = false
@@ -260,8 +262,14 @@ class MainActivity : Activity() {
         movingCell.show(String.format(Locale.US, "%d:%02d:%02d", mv / 3600, (mv / 60) % 60, mv % 60), Color.WHITE, now)
         ascentCell.show(if (riding) String.format(Locale.US, "%.0f", s.climbM) else null, Color.WHITE, now)
         elevCell.show(s.elevationM?.let { String.format(Locale.US, "%.0f", it) }, Color.WHITE, now)
-        avgHrCell.show(s.hrAvg?.toString(), Zones.color(s.hrAvg, Zones.HR_LOW, Zones.HR_HIGH), now)
-        clockCell.show(java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")), Color.WHITE, now)
+        val avgHr = if (riding) s.hrAvg else null
+        avgHrCell.show(avgHr?.toString(), Zones.color(avgHr, Zones.HR_LOW, Zones.HR_HIGH), now)
+        clockCell.show(java.time.LocalTime.now().format(clockFmt), Color.WHITE, now)
+        // Goal bars also on the alternative tiles, if those are the ones chosen
+        movingCell.subText = timeGoal?.let { "of ${hmText(it.goal.value)}" }
+        movingCell.goalFraction = timeGoal?.fraction
+        ascentCell.subText = gp[GoalType.CLIMB]?.let { "of ${it.goal.value} m" }
+        ascentCell.goalFraction = gp[GoalType.CLIMB]?.fraction
 
         // Trend arrows: last 10 s compared with the last 60 s.
         if (riding) {
@@ -529,7 +537,9 @@ class MainActivity : Activity() {
             grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         gridSignature = TileStore.signature(this)
-        grid.post { shareSizes() }
+        // The grid's own size doesn't change, so its layout listener needs telling to size the new rows.
+        needsSizing = true
+        grid.requestLayout()
     }
 
     /** Everything else, off-ride: one list instead of rows of buttons. */
@@ -673,7 +683,10 @@ class MainActivity : Activity() {
         grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         buildGrid()
         grid.addOnLayoutChangeListener { _, l, t, r, b, oL, oT, oR, oB ->
-            if (r - l != oR - oL || b - t != oB - oT) grid.post { shareSizes() }
+            if (needsSizing || r - l != oR - oL || b - t != oB - oT) {
+                needsSizing = false
+                grid.post { shareSizes() }
+            }
         }
 
         focusHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -734,7 +747,9 @@ class MainActivity : Activity() {
         goalsBtn = button("Goals") { startActivity(Intent(this@MainActivity, GoalsActivity::class.java)) }
         bikeBtn = button("Bike") { bikeMenu() }.apply { setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END }
         menuBtn = button("Menu") { mainMenu() }
-        root.addView(LinearLayout(this).apply { addView(startBtn); addView(goalsBtn); addView(bikeBtn); addView(menuBtn); addView(stopBtn) })
+        // Start (or Stop) gets its own full-width row; Goals, Bike and Menu share the next, so labels don't wrap.
+        root.addView(LinearLayout(this).apply { addView(startBtn); addView(stopBtn) })
+        root.addView(LinearLayout(this).apply { addView(goalsBtn); addView(bikeBtn); addView(menuBtn) })
 
         return root
     }
