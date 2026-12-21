@@ -409,7 +409,7 @@ class HistoryActivity : Activity() {
         fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
         val today = dateOf(now)
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        fun hm(s: Long) = String.format(Locale.US, "%d:%02d", s / 3600, (s / 60) % 60)
+        fun hm(s: Long) = String.format(Locale.US, "%d:%02d h", s / 3600, (s / 60) % 60)   // hours:minutes
         fun totalCard(label: String, rs: List<RideStats>): View = Ui.card(this).apply {
             val km = rs.sumOf { it.distanceM } / 1000
             val climb = rs.sumOf { it.climbM }
