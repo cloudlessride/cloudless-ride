@@ -129,7 +129,9 @@ class HistoryActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (scan == null) { render(history); showImportResult("Couldn't read the files."); return@runOnUiThread }
                 // 2. Ask about possible duplicates, then the bike, 3. then write
-                resolveDuplicates(scan.candidates, history) { accepted, duplicates ->
+                resolveDuplicates(scan.candidates, history) { picked, duplicates ->
+                    if (picked == null) { render(history); showImportResult("Import cancelled. Nothing was imported."); return@resolveDuplicates }
+                    val accepted: List<RideImporter.Candidate> = picked
                     chooseImportBike(accepted) { bike ->
                         if (bike == null) { render(history); showImportResult("Import cancelled."); return@chooseImportBike }
                         // Nothing left to write: report straight away.
@@ -181,9 +183,10 @@ class HistoryActivity : Activity() {
     /**
      * For each ride that overlaps an existing one by more than half its time, ask.
      * "Skip all" / "Import all" answer the remaining ones in this import.
+     * Back or "Cancel import" stops the whole import (done gets null): nothing is written.
      */
     private fun resolveDuplicates(cands: List<RideImporter.Candidate>, history: List<RideStats>,
-                                  done: (List<RideImporter.Candidate>, Int) -> Unit) {
+                                  done: (List<RideImporter.Candidate>?, Int) -> Unit) {
         val accepted = mutableListOf<RideImporter.Candidate>()
         var duplicates = 0
         var all: Boolean? = null          // null = ask, true = import the rest, false = skip the rest
@@ -196,20 +199,28 @@ class HistoryActivity : Activity() {
                 if (clash == null || all == true) { accepted.add(c); k++; continue }
                 if (all == false) { duplicates++; k++; continue }
                 val next = k + 1
-                android.app.AlertDialog.Builder(this)
+                // A dialog can't show a message and a list together, so the choices are buttons in its own view.
+                val pad = (20 * dp).toInt()
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+                box.addView(TextView(this).apply {
+                    text = "The ride ${RideImporter.describe(c.startMs, c.distanceM)} overlaps $clash."
+                    textSize = 16f; setPadding(0, 0, 0, (10 * dp).toInt())
+                })
+                val dialog = android.app.AlertDialog.Builder(this)
                     .setTitle("Possible duplicate")
-                    .setMessage("The ride ${RideImporter.describe(c.startMs, c.distanceM)} overlaps $clash.")
-                    .setItems(arrayOf("Skip", "Import anyway", "Skip all remaining duplicates", "Import all remaining")) { _, w ->
-                        when (w) {
-                            0 -> duplicates++
-                            1 -> accepted.add(c)
-                            2 -> { all = false; duplicates++ }
-                            else -> { all = true; accepted.add(c) }
-                        }
-                        step(next)
-                    }
-                    .setCancelable(false)
-                    .show()
+                    .setView(ScrollView(this).apply { addView(box) })
+                    .setOnCancelListener { done(null, duplicates) }   // Back = cancel the import
+                    .create()
+                fun choice(label: String, action: () -> Unit) = box.addView(android.widget.Button(this).apply {
+                    text = label; isAllCaps = false
+                    setOnClickListener { dialog.setOnCancelListener(null); dialog.dismiss(); action() }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                choice("Skip this one") { duplicates++; step(next) }
+                choice("Import anyway") { accepted.add(c); step(next) }
+                choice("Skip all remaining duplicates") { all = false; duplicates++; step(next) }
+                choice("Import all remaining") { all = true; accepted.add(c); step(next) }
+                choice("Cancel import") { done(null, duplicates) }
+                dialog.show()
                 return
             }
             done(accepted, duplicates)
@@ -223,10 +234,10 @@ class HistoryActivity : Activity() {
         val bikes = BikeStore.all(this)
         val items = bikes.map { it.name } + "No bike recorded"
         android.app.AlertDialog.Builder(this)
-            .setTitle("Which bike were these ${accepted.count { it.isTcx }} TCX ride(s) on?")
+            .setTitle("Bike for ${accepted.count { it.isTcx }} TCX ride(s)")
             .setItems(items.toTypedArray()) { _, i -> done(if (i < bikes.size) bikes[i].csvName else "") }
             .setNegativeButton("Cancel import") { _, _ -> done(null) }
-            .setCancelable(false)
+            .setOnCancelListener { done(null) }   // Back = cancel the import
             .show()
     }
 
