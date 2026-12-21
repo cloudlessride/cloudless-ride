@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Zones.load(this)
+        Units.load(this)
         lowestRefreshRate()
         setContentView(buildUi())
         val missing = missingPermissions()
@@ -164,8 +165,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        // The rider's zones (may have changed on the Rider settings screen)
+        // The rider's zones (may have changed on the Rider settings screen) and the units (Display)
         Zones.load(this)
+        Units.load(this)
+        if (::hrCell.isInitialized) allCells.values.forEach { it.label = it.kind.label }
         // The debug log switch lives in About
         debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)
         DebugLog.enabled = debugOn
@@ -216,11 +219,11 @@ class MainActivity : Activity() {
 
         hrCell.show(s.heartRate?.toString(), Zones.color(s.heartRate, Zones.HR_LOW, Zones.HR_HIGH), now, zone = s.heartRate)
         cadCell.show(s.cadence?.toString(), Zones.color(s.cadence, Zones.CADENCE_LOW, Zones.CADENCE_HIGH), now, zone = s.cadence)
-        speedCell.show(s.speedKmh?.let { String.format(Locale.US, "%.1f", it) }, Color.WHITE, now)
-        speedCell.label = if (s.speedSource == "wheel") "KM/H (wheel)" else "KM/H"
+        speedCell.show(s.speedKmh?.let { String.format(Locale.US, "%.1f", Units.s(it)) }, Color.WHITE, now)
+        speedCell.label = if (s.speedSource == "wheel") "${Units.SPEED} (wheel)" else Units.SPEED
         climbCell.show(s.gradePct?.let { String.format(Locale.US, "%+.0f%%", it) }, Color.WHITE, now, grade = s.gradePct)
         val t = s.elapsedS
-        distCell.show(String.format(Locale.US, "%.1f", s.distanceM / 1000), Color.WHITE, now)
+        distCell.show(String.format(Locale.US, "%.1f", Units.d(s.distanceM)), Color.WHITE, now)
 
         // Goals inside their cells (only while riding with goals set)
         val gp = if (riding) s.goals.associateBy { it.goal.type } else emptyMap()
@@ -246,29 +249,29 @@ class MainActivity : Activity() {
         val distGoal = gp[GoalType.DISTANCE]
         val turnByKm = turn != null && !turn.goal.byTime
         distCell.subText = if (s.route == null) listOfNotNull(
-            distGoal?.let { "of ${it.goal.value} km" },
-            if (turnByKm) "turn at ${turn!!.goal.value} km" else null
+            distGoal?.let { "of ${Units.kmText(it.goal.value)}" },
+            if (turnByKm) "turn at ${Units.kmText(turn!!.goal.value)}" else null
         ).joinToString(" \u00B7 ").ifEmpty { null } else null
         distCell.goalFraction = if (s.route == null) (distGoal?.fraction ?: if (turnByKm) turn!!.fraction else null) else null
         hrCell.subText = gp[GoalType.HR_ZONE]?.let { "zone ${it.current.toInt()}/${it.goal.value} min" }
         cadCell.subText = gp[GoalType.CADENCE]?.let { "${it.goal.rpm}+ ${it.current.toInt()}/${it.goal.value} min" }
-        val elev = s.elevationM?.let { String.format(Locale.US, "%.0f m", it) } ?: if (riding) "-- m" else null
-        val climbGoal = gp[GoalType.CLIMB]?.let { "\u2191${it.current.toInt()}/${it.goal.value}" }
+        val elev = s.elevationM?.let { Units.height0(it) } ?: if (riding) "-- ${Units.height}" else null
+        val climbGoal = gp[GoalType.CLIMB]?.let { "\u2191${Units.h(it.current).toInt()}/${Units.mToShown(it.goal.value)}" }
         climbCell.subText = listOfNotNull(elev, climbGoal).joinToString(" \u00B7 ").ifEmpty { null }
 
         // Extra tiles
         val mv = s.movingS
-        avgSpeedCell.show(if (riding && mv > 0) String.format(Locale.US, "%.1f", s.distanceM / mv * 3.6) else null, Color.WHITE, now)
+        avgSpeedCell.show(if (riding && mv > 0) String.format(Locale.US, "%.1f", Units.s(s.distanceM / mv * 3.6)) else null, Color.WHITE, now)
         movingCell.show(String.format(Locale.US, "%d:%02d:%02d", mv / 3600, (mv / 60) % 60, mv % 60), Color.WHITE, now)
-        ascentCell.show(if (riding) String.format(Locale.US, "%.0f", s.climbM) else null, Color.WHITE, now)
-        elevCell.show(s.elevationM?.let { String.format(Locale.US, "%.0f", it) }, Color.WHITE, now)
+        ascentCell.show(if (riding) String.format(Locale.US, "%.0f", Units.h(s.climbM)) else null, Color.WHITE, now)
+        elevCell.show(s.elevationM?.let { String.format(Locale.US, "%.0f", Units.h(it)) }, Color.WHITE, now)
         val avgHr = if (riding) s.hrAvg else null
         avgHrCell.show(avgHr?.toString(), Zones.color(avgHr, Zones.HR_LOW, Zones.HR_HIGH), now)
         clockCell.show(java.time.LocalTime.now().format(clockFmt), Color.WHITE, now)
         // Goal bars also on the alternative tiles, if those are the ones chosen
         movingCell.subText = timeGoal?.let { "of ${hmText(it.goal.value)}" }
         movingCell.goalFraction = timeGoal?.fraction
-        ascentCell.subText = gp[GoalType.CLIMB]?.let { "of ${it.goal.value} m" }
+        ascentCell.subText = gp[GoalType.CLIMB]?.let { "of ${Units.mText(it.goal.value)}" }
         ascentCell.goalFraction = gp[GoalType.CLIMB]?.fraction
 
         // Trend arrows: last 10 s compared with the last 60 s.
@@ -300,9 +303,9 @@ class MainActivity : Activity() {
             !gpsActive -> "GPS off"
             acc == null -> "GPS \u2026"
             age > 5000 -> "GPS lost"
-            else -> "GPS \u00B1${acc.toInt()} m"
+            else -> "GPS ${Units.accuracy(acc)}"
         }
-        pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: goalKm?.let { "plan $it km" } ?: "")
+        pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: goalKm?.let { "plan ${Units.kmText(it)}" } ?: "")
                           else ""   // the version is in About
         pills.contentDescription = "Sensors: heart rate ${s.hrStatus}, cadence ${s.cscStatus}" +
             (if (pills.showSpd) ", speed ${s.spdStatus}" else "") + ", ${pills.gpsLabel}. Tap for details."
@@ -335,7 +338,7 @@ class MainActivity : Activity() {
         val goalBanner = s.banner
         if (riding && m != null && m.state == RouteMatcher.State.OFF) {
             offBanner.visibility = View.VISIBLE
-            offBanner.text = "Off route, ${m.distanceM.toInt()} m ${RouteMatcher.compass(m.bearingDeg)}"
+            offBanner.text = "Off route, ${Units.near(m.distanceM.toDouble())} ${RouteMatcher.compass(m.bearingDeg)}"
         } else if (riding && goalBanner != null && now < s.bannerUntil) {
             offBanner.visibility = View.VISIBLE
             offBanner.text = goalBanner
@@ -345,12 +348,12 @@ class MainActivity : Activity() {
         if (stripOn) {
             stripHr.text = "HR\n${s.heartRate ?: "--"}"
             stripCad.text = "CAD\n${s.cadence ?: "--"}"
-            stripSpeed.text = "KM/H\n${s.speedKmh?.let { String.format(Locale.US, "%.1f", it) } ?: "--"}"
+            stripSpeed.text = "${Units.SPEED}\n${s.speedKmh?.let { String.format(Locale.US, "%.1f", Units.s(it)) } ?: "--"}"
             val climb = s.nextClimb
             stripClimb.text = if (climb != null) {
-                if (climb.first < 100) "climbing: ${climb.second.toInt()} m up"
-                else String.format(Locale.US, "next climb %.1f km, %d m up", climb.first / 1000, climb.second.toInt())
-            } else if (m != null) String.format(Locale.US, "%.1f of %.1f km route", (m.route.totalM - m.remainingM) / 1000, m.route.totalM / 1000)
+                if (climb.first < 100) "climbing: ${Units.height0(climb.second.toDouble())} up"
+                else "next climb ${Units.near(climb.first.toDouble())}, ${Units.height0(climb.second.toDouble())} up"
+            } else if (m != null) String.format(Locale.US, "%.1f of %s route", Units.d((m.route.totalM - m.remainingM).toDouble()), Units.dist1(m.route.totalM.toDouble()))
             else ""
         }
 
@@ -437,15 +440,15 @@ class MainActivity : Activity() {
         }
         fun line(s: String, size: Float, color: Int) = TextView(this).apply { text = s; textSize = size; setTextColor(color) }
         box.addView(line("WHEEL SIZE CHECK", 12f, Color.rgb(138, 138, 138)).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
-        val km = String.format(Locale.US, "%.1f", w.gpsM / 1000)
+        val km = Units.dist1(w.gpsM)
         val bike = BikeStore.all(this).firstOrNull { it.id == w.bikeId }
         val pos = bike?.wheelLabel?.let { " ($it wheel)" } ?: ""
         if (kotlin.math.abs(w.percent) <= 2.0) {
-            box.addView(line(String.format(Locale.US, "Wheel and GPS agree within %.1f%% over %s km. %s%s is set right (%d mm).",
+            box.addView(line(String.format(Locale.US, "Wheel and GPS agree within %.1f%% over %s. %s%s is set right (%d mm).",
                 kotlin.math.abs(w.percent), km, w.bikeName, pos, w.currentMm), 14f, Color.rgb(221, 221, 221)))
             return box
         }
-        box.addView(line(String.format(Locale.US, "The wheel read %.1f%% %s than GPS over %s km. Set %s%s to %d mm (now %d mm)?",
+        box.addView(line(String.format(Locale.US, "The wheel read %.1f%% %s than GPS over %s. Set %s%s to %d mm (now %d mm)?",
             kotlin.math.abs(w.percent), if (w.percent > 0) "longer" else "shorter", km, w.bikeName, pos, w.suggestedMm, w.currentMm),
             14f, Color.rgb(221, 221, 221)))
         if (bike != null && bike.circumferenceMm == w.suggestedMm)
@@ -608,7 +611,7 @@ class MainActivity : Activity() {
         val current = RouteStore.load(this)
         val items = if (current != null) arrayOf("Load another route", "Remove route") else arrayOf("Load a route (GPX file)")
         android.app.AlertDialog.Builder(this)
-            .setTitle(current?.let { String.format(Locale.US, "%s, %.1f km", it.name, it.totalM / 1000) } ?: "No route loaded")
+            .setTitle(current?.let { "${it.name}, ${Units.dist1(it.totalM.toDouble())}" } ?: "No route loaded")
             .setItems(items) { _, which ->
                 if (which == 0) {
                     val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -619,7 +622,7 @@ class MainActivity : Activity() {
                     startActivityForResult(pick, PICK_ROUTE)
                 } else {
                     RouteStore.clear(this); RideState.route = null
-                    distCell.northUp = false; distCell.label = "KM"
+                    distCell.northUp = false; distCell.label = Units.DIST
                     toast("Route removed.")
                 }
             }
@@ -641,7 +644,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) { null }
         if (route == null) { toast("No route points found in that file. Choose a .gpx route or track."); return }
         if (!RideState.recording) RideState.route = route
-        toast(String.format(Locale.US, "Route loaded: %s, %.1f km%s", route.name, route.totalM / 1000,
+        toast(String.format(Locale.US, "Route loaded: %s, %s%s", route.name, Units.dist1(route.totalM.toDouble()),
             if (RideState.recording) ". It applies from the next ride." else ""))
     }
 
@@ -701,7 +704,7 @@ class MainActivity : Activity() {
                 override fun onLongPress(e: MotionEvent) {
                     if (c === distCell && RideState.route != null) {
                         distCell.northUp = !distCell.northUp
-                        distCell.label = if (distCell.northUp) "KM (N\u2191)" else "KM"
+                        distCell.label = if (distCell.northUp) "${Units.DIST} (N\u2191)" else Units.DIST
                         distCell.invalidate()
                         return
                     }

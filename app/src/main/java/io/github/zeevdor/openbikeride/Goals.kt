@@ -22,6 +22,16 @@ data class Goal(val type: GoalType, var on: Boolean, var value: Int, var byTime:
     /** Out-and-back by time moves in 5 min steps up to 5 hours, like the other time goals. */
     val step get() = if (type == GoalType.TURN_AROUND && byTime) 5 else type.step
     val maxValue get() = if (type == GoalType.TURN_AROUND && byTime) 300 else type.max
+
+    // Shown in the chosen units (km or miles, metres or feet); stored as whole km and metres.
+    private val isDistance get() = type == GoalType.DISTANCE || (type == GoalType.TURN_AROUND && !byTime)
+    private val isHeight get() = type == GoalType.CLIMB
+    val shownUnit get() = when { isDistance -> Units.dist; isHeight -> Units.height; else -> unit }
+    val shownStep get() = if (isHeight && Units.feet) 100 else step
+    val shown: Int get() = when { isDistance -> Units.kmToShown(value); isHeight -> Units.mToShown(value); else -> value }
+    fun setShown(v: Int) {
+        value = (when { isDistance -> Units.shownToKm(v); isHeight -> Units.shownToM(v); else -> v }).coerceIn(type.min, maxValue)
+    }
 }
 
 class GoalSet(val goals: List<Goal>) {
@@ -37,12 +47,12 @@ class GoalSet(val goals: List<Goal>) {
     /** e.g. "30 km, 45 min in zone" */
     fun shortText(): String = active.joinToString(", ") { g ->
         when (g.type) {
-            GoalType.DISTANCE -> "${g.value} km"
+            GoalType.DISTANCE -> Units.kmText(g.value)
             GoalType.MOVING_TIME -> "${hm(g.value)} riding"
-            GoalType.TURN_AROUND -> "turn at ${if (g.byTime) hm(g.value) else "${g.value} km"}"
+            GoalType.TURN_AROUND -> "turn at ${if (g.byTime) hm(g.value) else Units.kmText(g.value)}"
             GoalType.HR_ZONE -> "${g.value} min in zone"
             GoalType.CADENCE -> "${g.value} min at ${g.rpm}+ rpm"
-            GoalType.CLIMB -> "${g.value} m up"
+            GoalType.CLIMB -> "${Units.mText(g.value)} up"
         }
     }
 
@@ -153,12 +163,12 @@ class GoalTracker(val set: GoalSet) {
 
     companion object {
         fun label(p: GoalProgress): String = when (p.goal.type) {
-            GoalType.DISTANCE -> String.format(Locale.US, "%.1f of %d km", p.current, p.goal.value)
+            GoalType.DISTANCE -> String.format(Locale.US, "%.1f of %s", Units.d(p.current * 1000), Units.kmText(p.goal.value))
             GoalType.MOVING_TIME -> "${GoalSet.hm(p.current.toInt())} of ${GoalSet.hm(p.goal.value)} riding"
-            GoalType.TURN_AROUND -> if (p.goal.byTime) "turn-around at ${GoalSet.hm(p.goal.value)}" else "turn-around at ${p.goal.value} km"
+            GoalType.TURN_AROUND -> if (p.goal.byTime) "turn-around at ${GoalSet.hm(p.goal.value)}" else "turn-around at ${Units.kmText(p.goal.value)}"
             GoalType.HR_ZONE -> "${p.current.toInt()} of ${p.goal.value} min in zone"
             GoalType.CADENCE -> "${p.current.toInt()} of ${p.goal.value} min at ${p.goal.rpm}+ rpm"
-            GoalType.CLIMB -> "${p.current.toInt()} of ${p.goal.value} m up"
+            GoalType.CLIMB -> "${Units.h(p.current).toInt()} of ${Units.mText(p.goal.value)} up"
         }
     }
 }

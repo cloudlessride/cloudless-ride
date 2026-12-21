@@ -160,11 +160,11 @@ object SummaryBuilder {
             addView(a, lp()); addView(b, lp())
         }
         root.addView(tileRow(
-            tile(String.format(Locale.US, "%.1f", st.distanceM / 1000), "km"),
+            tile(String.format(Locale.US, "%.1f", Units.d(st.distanceM)), Units.dist),
             tile(hm(st.movingSeconds), "moving (${hm(st.seconds)} total)")))
         root.addView(tileRow(
-            tile(String.format(Locale.US, "%.1f", st.avgSpeedKmh), "km/h average"),
-            tile(String.format(Locale.US, "%.0f", st.climbM), "m climbed")))
+            tile(String.format(Locale.US, "%.1f", Units.s(st.avgSpeedKmh)), "${Units.speed} average"),
+            tile(String.format(Locale.US, "%.0f", Units.h(st.climbM)), "${Units.height} climbed")))
 
         val chartH = (84 * dp).toInt()
         fun chartLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, chartH).apply { topMargin = (8 * dp).toInt() }
@@ -181,8 +181,10 @@ object SummaryBuilder {
 
         // Speed: line with the average as a dashed reference
         if (series != null && series.size > 3) {
-            section(String.format(Locale.US, "SPEED: AVG %.1f KM/H", st.avgSpeedKmh))
-            root.addView(LineChart(ctx, series, series.speed, Float.NaN, Float.NaN, st.avgSpeedKmh.toFloat(),
+            section(String.format(Locale.US, "SPEED: AVG %.1f %s", Units.s(st.avgSpeedKmh), Units.SPEED))
+            // In the chosen unit (km/h or mph); the series itself is km/h
+            val shownSpeed = FloatArray(series.speed.size) { i -> Units.s(series.speed[i].toDouble()).toFloat() }
+            root.addView(LineChart(ctx, series, shownSpeed, Float.NaN, Float.NaN, Units.s(st.avgSpeedKmh).toFloat(),
                 "average", "%.0f"), chartLp())
         }
 
@@ -211,7 +213,7 @@ object SummaryBuilder {
         // Compared with the previous ride
         previous?.let { p ->
             section("COMPARED WITH LAST RIDE")
-            val parts = mutableListOf(String.format(Locale.US, "%+.1f km", (st.distanceM - p.distanceM) / 1000))
+            val parts = mutableListOf(String.format(Locale.US, "%+.1f %s", Units.d(st.distanceM - p.distanceM), Units.dist))
             val ca = st.cadAvg; val pca = p.cadAvg
             if (ca != null && pca != null) parts.add(String.format(Locale.US, "cadence %+d rpm", ca - pca))
             if (st.hrCount > 0 && p.hrCount > 0) parts.add(String.format(Locale.US, "zone time %+d min", (st.hrIn - p.hrIn) / 60))
@@ -338,8 +340,8 @@ class AreaChart(ctx: Context, private val s: RideSeries) : View(ctx) {
         val area = Path(top).apply { lineTo(lastX, h); lineTo(firstX, h); close() }
         c.drawPath(area, fill); c.drawPath(top, edge)
         txt.textAlign = Paint.Align.LEFT
-        c.drawText(String.format(Locale.US, "%.0f m", hi), 2 * dp, 10 * dp, txt)
-        c.drawText(String.format(Locale.US, "%.0f m", lo), 2 * dp, h - 4 * dp, txt)
+        c.drawText(Units.height0(hi.toDouble()), 2 * dp, 10 * dp, txt)
+        c.drawText(Units.height0(lo.toDouble()), 2 * dp, h - 4 * dp, txt)
     }
 }
 
@@ -390,15 +392,20 @@ class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
         // Scale bar, bottom left: a round distance of at most about a third of the width
         val metresPerPx = 1f / sc
         val maxM = (w * 0.33f) * metresPerPx
-        val nice = floatArrayOf(10f, 20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f, 50000f)
-        val m = nice.lastOrNull { it <= maxM } ?: nice[0]
+        // Round lengths in the chosen unit: metres and km, or feet and miles
+        val ft = Units.M_PER_FT.toFloat(); val mi = Units.M_PER_MI.toFloat()
+        val nice: List<Pair<Float, String>> = if (Units.miles) listOf(50f, 100f, 200f, 500f, 1000f, 2000f).map { it * ft to "${it.toInt()} ft" } +
+                listOf(0.5f, 1f, 2f, 5f, 10f, 20f).map { it * mi to (if (it < 1f) "0.5 mi" else "${it.toInt()} mi") }
+            else listOf(10f, 20f, 50f, 100f, 200f, 500f).map { it to "${it.toInt()} m" } +
+                listOf(1f, 2f, 5f, 10f, 20f, 50f).map { it * 1000 to "${it.toInt()} km" }
+        val (m, mLabel) = nice.lastOrNull { it.first <= maxM } ?: nice[0]
         val barW = m * sc
         val bx = 12 * dp; val by = h - 12 * dp
         c.drawLine(bx, by, bx + barW, by, scaleP)
         c.drawLine(bx, by - 4 * dp, bx, by + 1 * dp, scaleP)
         c.drawLine(bx + barW, by - 4 * dp, bx + barW, by + 1 * dp, scaleP)
         txt.textAlign = Paint.Align.LEFT
-        c.drawText(if (m >= 1000) "${(m / 1000).toInt()} km" else "${m.toInt()} m", bx + barW + 6 * dp, by + 3 * dp, txt)
+        c.drawText(mLabel, bx + barW + 6 * dp, by + 3 * dp, txt)
 
         // Key, bottom right
         txt.textAlign = Paint.Align.RIGHT

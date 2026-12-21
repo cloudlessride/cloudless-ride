@@ -31,6 +31,7 @@ class GoalsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Zones.load(this)
+        Units.load(this)
         set = GoalStore.current(this)
         body = Ui.screen(this, "Goals for the next ride")
         render()
@@ -95,15 +96,15 @@ class GoalsActivity : Activity() {
         row.addView(sw)
         if (!g.on) return row
 
-        row.addView(stepper({ valueText(g) }, g.step, title = g.type.title, unit = g.unit,
-            get = { g.value }, set = { g.value = it.coerceIn(g.type.min, g.maxValue); save() }))
+        row.addView(stepper({ valueText(g) }, g.shownStep, title = g.type.title, unit = g.shownUnit,
+            get = { g.shown }, set = { g.setShown(it); save() }))
         if (g.type == GoalType.CADENCE) {
             row.addView(text("at or above", 13f, Color.GRAY).apply { gravity = Gravity.CENTER })
             row.addView(stepper({ "${g.rpm} rpm" }, 5, title = "Cadence at or above", unit = "rpm",
                 get = { g.rpm }, set = { g.rpm = it.coerceIn(GoalSet.RPM_MIN, GoalSet.RPM_MAX); save() }))
         }
         if (g.type == GoalType.TURN_AROUND) {
-            row.addView(button(if (g.byTime) "By riding time (tap for km)" else "By distance (tap for time)") {
+            row.addView(button(if (g.byTime) "By riding time (tap for ${Units.dist})" else "By distance (tap for time)") {
                 g.byTime = !g.byTime
                 g.value = if (g.byTime) 45 else 15
                 save(); render()
@@ -189,7 +190,7 @@ class GoalsActivity : Activity() {
 
     private fun valueText(g: Goal) = when {
         g.unit == "min" && g.value >= 60 -> "${GoalSet.hm(g.value)}  (${g.value} min)"
-        else -> "${g.value} ${g.unit}"
+        else -> "${g.shown} ${g.shownUnit}"
     }
 
     private fun loadSet() {

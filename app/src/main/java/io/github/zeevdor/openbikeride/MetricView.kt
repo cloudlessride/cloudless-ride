@@ -21,7 +21,7 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
      * absence leaves the tile at "--" (shown anyway), or null. New sensors (a power meter)
      * add kinds here.
      */
-    enum class Kind(val label: String, val template: String, val title: String, val needs: String? = null) {
+    enum class Kind(private val fixedLabel: String, val template: String, val title: String, val needs: String? = null) {
         HR("HEART RATE", "188", "Heart rate", SensorStore.HR),
         CADENCE("CADENCE", "188", "Cadence", SensorStore.CAD),
         SPEED("KM/H", "88.8", "Speed"),
@@ -34,6 +34,16 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
         ELEVATION("ELEVATION M", "8888", "Elevation"),
         AVG_HR("AVG HR", "188", "Average heart rate", SensorStore.HR),
         CLOCK("CLOCK", "88:88", "Time of day");
+
+        /** Label on the tile, in the chosen units (km or miles, metres or feet). */
+        val label: String get() = when (this) {
+            SPEED -> Units.SPEED
+            DISTANCE -> Units.DIST
+            AVG_SPEED -> "AVG ${Units.SPEED}"
+            ASCENT -> "CLIMBED ${Units.HEIGHT}"
+            ELEVATION -> "ELEVATION ${Units.HEIGHT}"
+            else -> fixedLabel
+        }
 
         /** Numbers that share one size on the grid (times and distance fit their own cell). */
         val sharesSize get() = this !in setOf(TIME, MOVING, CLOCK, DISTANCE)

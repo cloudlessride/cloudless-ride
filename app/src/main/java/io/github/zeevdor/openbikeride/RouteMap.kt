@@ -120,8 +120,8 @@ object RouteMap {
         val route = RideState.route ?: return null
         val m = RideState.matcher
         if (!RideState.recording || m == null)
-            return String.format(java.util.Locale.US, "%s, %.1f km", route.name.take(18), route.totalM / 1000)
-        fun km(mm: Float) = if (mm >= 1000) String.format(java.util.Locale.US, "%.1f km", mm / 1000) else "${mm.toInt()} m"
+            return "${route.name.take(18)}, ${Units.dist1(route.totalM.toDouble())}"
+        fun km(mm: Float) = Units.near(mm.toDouble())
         return when (m.state) {
             RouteMatcher.State.TO_ROUTE -> if (m.distanceM.isNaN()) "finding route" else "to route ${km(m.distanceM)} ${RouteMatcher.compass(m.bearingDeg)}"
             RouteMatcher.State.ON -> "${km(m.remainingM)} left"

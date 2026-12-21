@@ -17,6 +17,7 @@ class RideDetailActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Zones.load(this)
+        Units.load(this)
         body = Ui.screen(this, "Ride")
         body.addView(TextView(this).apply { text = "Reading ride..."; setTextColor(Color.LTGRAY); textSize = 15f })
 

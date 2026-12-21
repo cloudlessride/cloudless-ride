@@ -30,6 +30,10 @@ object Plan {
     data class Settings(val goalKm: Int?, val pace: Pace)
 
     val GOAL_CHOICES = listOf(20, 30, 40, 50, 60, 65, 70, 80, 100, 120, 150, 200)
+    /** The same choices in miles (stored as whole km, like every distance). */
+    val GOAL_CHOICES_MI = listOf(10, 15, 20, 25, 30, 35, 40, 50, 60, 75, 100, 125)
+    /** Goal choices in the chosen unit, as stored km. */
+    fun goalChoicesKm(): List<Int> = if (Units.miles) GOAL_CHOICES_MI.map { Units.shownToKm(it) } else GOAL_CHOICES
     private const val DEFAULT_GOAL = 65
     private const val DAY_MS = 24 * 3600 * 1000L
     /** Easy week: long ride at about this share of your recent longest. */
@@ -107,9 +111,9 @@ object Plan {
         val s = settings(ctx)
         val n = next(rides, nowMs, s) ?: return null
         return when {
-            n.reached -> "Long-ride goal ${s.goalKm} km reached. Keep riding it comfortably."
-            n.easyWeek -> "Next long ride: ${n.km} km, an easy week (goal ${s.goalKm} km)"
-            else -> "Next long ride: ${n.km} km (goal ${s.goalKm} km)"
+            n.reached -> "Long-ride goal ${Units.kmText(s.goalKm!!)} reached. Keep riding it comfortably."
+            n.easyWeek -> "Next long ride: ${Units.kmText(n.km)}, an easy week (goal ${Units.kmText(s.goalKm!!)})"
+            else -> "Next long ride: ${Units.kmText(n.km)} (goal ${Units.kmText(s.goalKm!!)})"
         }
     }
 }

@@ -68,6 +68,17 @@ class DisplayActivity : Activity() {
         val order = TileStore.order(this).toMutableList()
         body.removeAllViews()
 
+        // Units: shown only; stored data stays metric
+        Units.load(this)
+        body.addView(text("DISTANCE AND SPEED", 13f, Color.GRAY, bold = true).apply { setPadding(0, (8 * dp).toInt(), 0, 0) })
+        body.addView(Ui.pillRow(this, listOf(
+            Ui.pill(this, "km, km/h", null, selected = !Units.miles) { Units.saveMiles(this, false); render() },
+            Ui.pill(this, "miles, mph", null, selected = Units.miles) { Units.saveMiles(this, true); render() })))
+        body.addView(text("HEIGHTS", 13f, Color.GRAY, bold = true).apply { setPadding(0, (12 * dp).toInt(), 0, 0) })
+        body.addView(Ui.pillRow(this, listOf(
+            Ui.pill(this, "metres", null, selected = !Units.feet) { Units.saveFeet(this, false); render() },
+            Ui.pill(this, "feet", null, selected = Units.feet) { Units.saveFeet(this, true); render() })))
+
         // Number of tiles
         body.addView(text("TILES ON SCREEN", 13f, Color.GRAY, bold = true).apply { setPadding(0, (16 * dp).toInt(), 0, 0) })
         body.addView(LinearLayout(this).apply {
@@ -130,5 +141,8 @@ class DisplayActivity : Activity() {
         "Which tiles the ride screen shows, and in what order. The first 4, 6 or 8 in the list are shown, " +
         "left to right, top to bottom. A tile whose sensor isn't connected shows --.\n\n" +
         "While riding: double tap a tile to enlarge it, double tap again to go back. Long-press CLIMB to hide " +
-        "its number. Long-press KM to turn the route map north-up."
+        "its number. Long-press the distance tile to turn the route map north-up.\n\n" +
+        "Units: distance and speed (km or miles) and heights (metres or feet: climb, elevation, GPS accuracy) " +
+        "are set separately. They change only what is shown: ride files, history, backups and Health Connect " +
+        "stay metric, so switching never changes your data. Wheel size is always in mm."
 }
