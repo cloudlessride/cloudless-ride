@@ -30,8 +30,8 @@ android {
         applicationId = "io.github.zeevdor.openbikeride"
         minSdk = 34          // Android 14+: Health Connect is part of the system
         targetSdk = 37       // Android 17
-        versionCode = 32
-        versionName = "0.22"
+        versionCode = 33
+        versionName = "0.23"
     }
     signingConfigs {
         if (hasReleaseKey) {

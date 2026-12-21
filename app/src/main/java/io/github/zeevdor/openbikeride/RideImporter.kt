@@ -25,13 +25,14 @@ object RideImporter {
 
     /** A ride found in a picked file, not yet imported. */
     class Candidate(val uri: Uri, val name: String, val startMs: Long, val seconds: Long, val distanceM: Double,
-                    val tcx: Tcx.Activity?) {
+                    val tcx: Tcx.Activity?, val zipEntry: String? = null) {
         val isTcx get() = tcx != null
         val endMs get() = startMs + seconds * 1000
     }
 
     class Scan(val candidates: List<Candidate>, val alreadyHere: Int, val notRides: Int,
-               val notCycling: Int, val unreadable: Int, val tooLong: Int)
+               val notCycling: Int, val unreadable: Int, val tooLong: Int,
+               val notBackup: Int = 0, val backupSettings: Map<String, String> = emptyMap())
 
     class Result(val tcx: Int, val csv: Int, val failed: Int, val addedToProgress: Int)
 
@@ -40,6 +41,8 @@ object RideImporter {
     fun scan(ctx: Context, uris: List<Uri>): Scan {
         val out = mutableListOf<Candidate>()
         var alreadyHere = 0; var notRides = 0; var notCycling = 0; var unreadable = 0; var tooLong = 0
+        var notBackup = 0
+        val settings = mutableMapOf<String, String>()
         val resolver = ctx.contentResolver
         val names = mutableSetOf<String>()
         for (uri in uris) {
@@ -62,6 +65,31 @@ object RideImporter {
                         out.add(Candidate(uri, name, a.startMs, a.seconds, a.distanceM, a))
                     }
                 }
+                lower.endsWith(".zip") -> {
+                    // Only this app's own backup is read (other ZIPs, such as Google Takeout: later).
+                    val found = mutableListOf<Candidate>()
+                    val contents = try {
+                        resolver.openInputStream(uri)?.use { input ->
+                            Backup.read(input) { entry, reader ->
+                                val name = Backup.rideName(entry) ?: return@read
+                                csvSpan(uri, name, reader)?.let { c ->
+                                    found.add(Candidate(uri, name, c.startMs, c.seconds, c.distanceM, null, entry))
+                                }
+                            }
+                        }
+                    } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+                    when {
+                        contents == null -> unreadable++
+                        !contents.isBackup -> notBackup++
+                        else -> {
+                            settings.putAll(contents.settings)
+                            for (c in found) {
+                                if (c.name in names || exists(ctx, "${c.name}.csv")) { alreadyHere++; continue }
+                                names.add(c.name); out.add(c)
+                            }
+                        }
+                    }
+                }
                 lower.endsWith(".csv") && !lower.contains("_debug") -> {
                     val name = file.orEmpty().dropLast(4)   // without ".csv"
                     if (name in names || exists(ctx, "$name.csv")) { alreadyHere++; continue }
@@ -74,7 +102,7 @@ object RideImporter {
                 else -> notRides++
             }
         }
-        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable, tooLong)
+        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable, tooLong, notBackup, settings)
     }
 
     /** Start, length and distance of one of this app's ride files, read line by line. */
@@ -117,7 +145,22 @@ object RideImporter {
         val resolver = ctx.contentResolver
         val before = try { HistoryStore.load(ctx).size } catch (_: Exception) { 0 }
         var tcx = 0; var csv = 0; var failed = 0
-        for (c in accepted) {
+        // Rides from a backup: one pass through each ZIP.
+        for ((zipUri, fromZip) in accepted.filter { it.zipEntry != null }.groupBy { it.uri }) {
+            val byEntry = fromZip.associateBy { it.zipEntry!! }
+            val written = mutableSetOf<String>()
+            try {
+                resolver.openInputStream(zipUri)?.use { input ->
+                    Backup.eachEntry(input, byEntry.keys) { entry, data ->
+                        if (entry in written) return@eachEntry   // a repeated entry name: write the ride once
+                        val c = byEntry.getValue(entry)
+                        if (saveRide(ctx, c.name) { o -> data.copyTo(o) }) { csv++; written.add(entry) }
+                    }
+                }
+            } catch (_: Exception) {}
+            failed += byEntry.size - written.size
+        }
+        for (c in accepted.filter { it.zipEntry == null }) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, "${c.name}.csv")
                 put(MediaStore.Downloads.MIME_TYPE, "text/csv")
@@ -143,6 +186,23 @@ object RideImporter {
         try { HistoryStore.backfill(ctx) } catch (_: Exception) {}
         val after = try { HistoryStore.load(ctx).size } catch (_: Exception) { before }
         return Result(tcx, csv, failed, after - before)
+    }
+
+    /** A new ride file in Downloads/OpenBikeRide, written by [write]; removed again if writing fails. */
+    private fun saveRide(ctx: Context, name: String, write: (java.io.OutputStream) -> Unit): Boolean {
+        val resolver = ctx.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "$name.csv")
+            put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide")
+        }
+        val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        val ok = try {
+            (resolver.openOutputStream(target) ?: throw IllegalStateException("no output")).use { write(it) }
+            true
+        } catch (_: Exception) { false }
+        if (!ok) resolver.delete(target, null, null)
+        return ok
     }
 
     private fun displayName(ctx: Context, uri: Uri): String? = try {
