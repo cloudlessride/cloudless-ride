@@ -25,7 +25,11 @@ object Tcx {
                 val hr: Int?, val cad: Int?, val speedMs: Double?)
 
     /** One activity of a TCX file. Only Sport="Biking" is imported. */
+    /** Longest activity accepted: a longer span means a broken timestamp or a recording left running. */
+    const val MAX_SECONDS = 48 * 3600L
+
     class Activity(val sport: String, val points: List<Point>) {
+        val tooLong get() = seconds > MAX_SECONDS
         val isCycling get() = sport.equals("Biking", ignoreCase = true)
         val startMs get() = points.first().t
         val seconds get() = (points.last().t - points.first().t) / 1000
@@ -78,7 +82,7 @@ object Tcx {
                         "DistanceMeters" -> dist = v.toDoubleOrNull()
                         "Value" -> if (inHr) hr = v.toDoubleOrNull()?.roundToInt()
                         "HeartRateBpm" -> inHr = false
-                        "Cadence" -> cad = v.toDoubleOrNull()?.roundToInt()
+                        "Cadence" -> cad = v.toDoubleOrNull()?.roundToInt()?.takeIf { it in 0..240 }   // 255 = "no reading" in some files
                         "Speed" -> spd = v.toDoubleOrNull()
                         "Trackpoint" -> {
                             t?.let { points.add(Point(it, lat, lon, alt, dist, hr?.takeIf { h -> h in 25..250 }, cad, spd)) }
@@ -101,7 +105,10 @@ object Tcx {
     /** Distance along the points: the file's own DistanceMeters when present, otherwise from positions. */
     fun cumulativeDistance(pts: List<Point>): DoubleArray {
         val out = DoubleArray(pts.size)
-        val fromFile = pts.count { it.dist != null } > pts.size / 2
+        // Trust the file's distance only if it has some (some exporters write 0 everywhere).
+        val maxDist = pts.maxOfOrNull { it.dist ?: 0.0 } ?: 0.0
+        val hasGps = pts.any { it.lat != null && it.lon != null }
+        val fromFile = pts.count { it.dist != null } > pts.size / 2 && (maxDist > 0.0 || !hasGps)
         var lastLat: Double? = null; var lastLon: Double? = null
         for (i in pts.indices) {
             val prev = if (i > 0) out[i - 1] else 0.0
@@ -136,6 +143,7 @@ object Tcx {
      * Altitude goes in both altitude columns (TCX altitude is already above sea level).
      */
     fun writeCsv(a: Activity, bike: String, out: Writer) {
+        require(!a.tooLong) { "activity too long" }
         val pts = a.points
         val cum = cumulativeDistance(pts)
         val t0 = pts.first().t / 1000 * 1000
@@ -144,6 +152,7 @@ object Tcx {
         out.write("time,elapsed_s,heart_rate,cadence_rpm,speed_kmh,speed_source,distance_m,altitude_m,grade_pct,lat,lon,elevation_m,bike\n")
         var i = 0
         var lat: Double? = null; var lon: Double? = null
+        var lastPausedS = -100   // speed and grade wait a few seconds after a pause, so a position jump isn't a spike
         val bikeName = Bike.csvSafe(bike)
         for (s in 0 until n) {
             val tMs = t0 + s * 1000L
@@ -154,15 +163,16 @@ object Tcx {
             d[s] = if (next != null && !paused && next.t > p.t)
                 cum[i] + (cum[i + 1] - cum[i]) * ((tMs - p.t).toDouble() / (next.t - p.t)).coerceIn(0.0, 1.0)
             else cum[i]
+            if (paused || !fresh) lastPausedS = s
             alt[s] = p.alt ?: alt.getOrNull(s - 1)
             if (p.lat != null && p.lon != null) { lat = p.lat; lon = p.lon }
             val speed = when {
                 !fresh -> 0.0
                 p.speedMs != null && tMs - p.t <= 3000 -> p.speedMs * 3.6
-                s >= 3 -> (d[s] - d[s - 3]) / 3 * 3.6
+                s >= 3 && s - lastPausedS > 3 -> (d[s] - d[s - 3]) / 3 * 3.6
                 else -> null
             }
-            val grade = if (s >= 10) {
+            val grade = if (s >= 10 && s - lastPausedS > 10) {
                 val a1 = alt[s]; val a0 = alt[s - 10]; val dd = d[s] - d[s - 10]
                 if (a1 != null && a0 != null && dd >= 20) (a1 - a0) / dd * 100 else null
             } else null

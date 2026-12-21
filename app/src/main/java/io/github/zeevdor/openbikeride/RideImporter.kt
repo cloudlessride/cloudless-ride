@@ -48,11 +48,13 @@ object RideImporter {
             when {
                 lower == null -> notRides++
                 lower.endsWith(".tcx") -> {
-                    val acts = try { resolver.openInputStream(uri)?.use { Tcx.parse(it) } } catch (_: Exception) { null }
+                    val acts = try { resolver.openInputStream(uri)?.use { Tcx.parse(it) } }
+                               catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
                     if (acts == null) { unreadable++; continue }
                     if (acts.isEmpty()) { notRides++; continue }
                     acts.forEachIndexed { i, a ->
                         if (!a.isCycling) { notCycling++; return@forEachIndexed }
+                        if (a.tooLong) { unreadable++; return@forEachIndexed }
                         val base = "ride_" + Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(nameTime) + "_tcx"
                         val name = if (acts.size > 1) "${base}_${i + 1}" else base
                         if (name in names || exists(ctx, "$name.csv")) { alreadyHere++; return@forEachIndexed }
@@ -148,8 +150,9 @@ object RideImporter {
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     } catch (_: Exception) { null }
 
-    /** A ride file of that name that this app already has. */
+    /** A ride file of that name that this app already has in Downloads/OpenBikeRide. */
     private fun exists(ctx: Context, fileName: String): Boolean =
         ctx.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
-            "${MediaStore.Downloads.DISPLAY_NAME} = ?", arrayOf(fileName), null)?.use { it.count > 0 } ?: false
+            "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
+            arrayOf(fileName, Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"), null)?.use { it.count > 0 } ?: false
 }

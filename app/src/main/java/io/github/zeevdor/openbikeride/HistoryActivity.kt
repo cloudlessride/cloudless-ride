@@ -132,6 +132,11 @@ class HistoryActivity : Activity() {
                 resolveDuplicates(scan.candidates, history) { accepted, duplicates ->
                     chooseImportBike(accepted) { bike ->
                         if (bike == null) { render(history); showImportResult("Import cancelled."); return@chooseImportBike }
+                        // Nothing left to write: report straight away.
+                        if (accepted.isEmpty()) {
+                            render(history); showImportResult(importMessage(scan, duplicates, RideImporter.Result(0, 0, 0, 0)))
+                            return@chooseImportBike
+                        }
                         body.removeAllViews()
                         text("Importing ${accepted.size} ride(s)...", 15f)
                         Thread {
