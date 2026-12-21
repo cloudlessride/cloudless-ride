@@ -71,6 +71,13 @@ class RideStats(val name: String, val startMs: Long) {
     fun pct(part: Long, whole: Long) = if (whole > 0) (part * 100 / whole).toInt() else 0
 
     /** One line for the history file. */
+    /** Take the zone counts from a fresh reading of the same ride (after the rider's zones changed). */
+    fun takeZoneCounts(o: RideStats) {
+        // Sums and counts together, so averages always match the zone shares.
+        hrCount = o.hrCount; hrSum = o.hrSum; hrMax = o.hrMax; hrBelow = o.hrBelow; hrIn = o.hrIn; hrAbove = o.hrAbove
+        cadCount = o.cadCount; cadSum = o.cadSum; cadBelow = o.cadBelow; cadIn = o.cadIn; cadAbove = o.cadAbove
+    }
+
     fun toLine() = listOf(
         name, startMs, seconds, movingSeconds, String.format(Locale.US, "%.0f", distanceM),
         String.format(Locale.US, "%.0f", climbM), hrCount, hrSum, hrMax, hrBelow, hrIn, hrAbove,
@@ -116,6 +123,36 @@ object HistoryStore {
     fun append(ctx: Context, s: RideStats) {
         if (s.seconds < 60) return  // ignore accidental Start/Stop
         file(ctx).appendText(s.toLine() + "\n")
+    }
+
+    /**
+     * Recount every ride's time in each zone with the rider's current zones, from the ride files.
+     * Rides whose file is gone keep their old counts. Returns (recounted, missing). Runs off the main thread.
+     */
+    @Synchronized
+    fun recountZones(ctx: Context): Pair<Int, Int> {
+        val rides = load(ctx)
+        val resolver = ctx.contentResolver
+        var done = 0; var missing = 0
+        for (r in rides) {
+            val id = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
+                arrayOf("${r.name}.csv", android.os.Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"), null)
+                ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+            val fresh = id?.let {
+                try {
+                    resolver.openInputStream(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, it))
+                        ?.bufferedReader()?.use { b -> parse(r.name, b.readLines()) }
+                } catch (_: Exception) { null }
+            }
+            if (fresh == null) { missing++; continue }
+            r.takeZoneCounts(fresh); done++
+        }
+        // Write a new file and swap it in, so an interruption can't leave half a history.
+        val tmp = File(ctx.filesDir, "history.csv.tmp")
+        tmp.writeText(rides.joinToString("") { it.toLine() + "\n" })
+        if (!tmp.renameTo(file(ctx))) { file(ctx).writeText(tmp.readText()); tmp.delete() }
+        return done to missing
     }
 
     /** Summarise ride files that aren't in the history yet. Runs off the main thread. */

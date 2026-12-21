@@ -2,6 +2,14 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.21: Rider settings
+
+- New Rider settings screen (button "Rider", off-ride): your own heart rate and cadence zones, kept apart from app settings. They were fixed in the code. Steppers, or tap the number to type it; low always stays below high.
+- "Suggest from my age and resting heart rate": maximum estimated with 208 - 0.7 x age (Tanaka), zone at 60 to 70% of the range between resting and maximum (Karvonen). Shown with a reminder to check it with the talk test. Age and resting rate are not stored.
+- The zones colour the HR and CAD tiles and their zone bars, the summary's zone bars and Progress, and set the default for the cadence goal.
+- Past rides keep the zones they were ridden with. "Recount past rides with these zones" counts them again from the ride files, after a warning that the earlier figures are replaced. Ride files are not changed.
+- Your setup is unchanged: HR 115 to 130, cadence 80 to 95 until you change them.
+
 ## Version 0.20.1: duplicate question fix
 
 - Import: the "Possible duplicate" question showed no choices and couldn't be closed. The choices are now buttons below the ride details (Skip this one, Import anyway, Skip all remaining duplicates, Import all remaining, Cancel import), and Back cancels the import with nothing written. The bike question can also be closed with Back.

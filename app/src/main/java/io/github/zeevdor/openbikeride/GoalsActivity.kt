@@ -30,6 +30,7 @@ class GoalsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Zones.load(this)
         set = GoalStore.current(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(ScrollView(this).apply {

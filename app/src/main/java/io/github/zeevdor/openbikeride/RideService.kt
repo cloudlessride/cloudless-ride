@@ -86,6 +86,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
 
     @SuppressLint("MissingPermission")
     private fun begin() {
+        Zones.load(this)   // the rider's zones for counting this ride
         startForeground(
             1, buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE

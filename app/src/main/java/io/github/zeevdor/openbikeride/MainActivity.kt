@@ -86,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Zones.load(this)
         lowestRefreshRate()
         setContentView(buildUi())
         val missing = missingPermissions()
@@ -152,6 +153,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        // The rider's zones (may have changed on the Rider settings screen)
+        Zones.load(this)
+        if (::hrCell.isInitialized) {
+            hrCell.zoneLow = Zones.HR_LOW; hrCell.zoneHigh = Zones.HR_HIGH
+            cadCell.zoneLow = Zones.CADENCE_LOW; cadCell.zoneHigh = Zones.CADENCE_HIGH
+        }
         startGpsWarmup()
         if (!RideState.recording) RideState.route = RouteStore.load(this)
         val gs = GoalStore.current(this)
@@ -687,6 +694,12 @@ class MainActivity : Activity() {
                 addView(button("Route") { routeMenu() })
                 addView(button("Share last ride") { shareLastRide() })
             })
+            // At most three buttons a row, so labels don't wrap with larger system fonts
+            addView(LinearLayout(context).apply {
+                addView(button("Rider") { startActivity(Intent(this@MainActivity, RiderActivity::class.java)) })
+                addView(button("Sensors") { startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) })
+                addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
+            })
             addView(LinearLayout(context).apply {
                 addView(button(if (debugOn) "Debug: on" else "Debug: off") {
                     debugOn = !debugOn
@@ -694,8 +707,8 @@ class MainActivity : Activity() {
                     DebugLog.enabled = debugOn
                     (it as Button).text = if (debugOn) "Debug: on" else "Debug: off"
                 })
-                addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
-                addView(button("Sensors") { startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) })
+                // Keeps Debug at a third of the width, like the buttons above
+                addView(View(context), LinearLayout.LayoutParams(0, 0, 2f))
             })
         }
         root.addView(offRideRows)
