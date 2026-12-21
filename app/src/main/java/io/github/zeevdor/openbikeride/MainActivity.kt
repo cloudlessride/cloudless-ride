@@ -86,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Zones.load(this)
         lowestRefreshRate()
         setContentView(buildUi())
         val missing = missingPermissions()
@@ -152,6 +153,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        // The rider's zones (may have changed on the Rider settings screen)
+        Zones.load(this)
+        if (::hrCell.isInitialized) {
+            hrCell.zoneLow = Zones.HR_LOW; hrCell.zoneHigh = Zones.HR_HIGH
+            cadCell.zoneLow = Zones.CADENCE_LOW; cadCell.zoneHigh = Zones.CADENCE_HIGH
+        }
         startGpsWarmup()
         if (!RideState.recording) RideState.route = RouteStore.load(this)
         val gs = GoalStore.current(this)
@@ -688,6 +695,7 @@ class MainActivity : Activity() {
                 addView(button("Share last ride") { shareLastRide() })
             })
             addView(LinearLayout(context).apply {
+                addView(button("Rider") { startActivity(Intent(this@MainActivity, RiderActivity::class.java)) })
                 addView(button(if (debugOn) "Debug: on" else "Debug: off") {
                     debugOn = !debugOn
                     getSharedPreferences("app", 0).edit().putBoolean("debug", debugOn).apply()

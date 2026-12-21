@@ -16,6 +16,7 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 
 - Live ride screen: heart rate, cadence, speed, climb with elevation, time, distance, with zone colours, trend arrows and sensor status.
 - Goals per ride (distance, moving time, out and back, time in heart rate zone, time at a cadence, climbing), saved sets.
+- Rider settings: your own heart rate and cadence zones, with a suggestion from age and resting heart rate.
 - Bike profiles with wheel size, and up to three sensors: heart rate, cadence and speed (two S3+ work together).
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
 - Visual ride summary and a Progress screen: totals for the week, month, year and all time, records, km per week, month or year, and an optional long-ride goal with a gentle build-up (your pace: +5%, +10% or +15% a week, with an easy week every 4th).
