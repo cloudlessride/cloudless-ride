@@ -54,7 +54,7 @@ class MainActivity : Activity() {
     private lateinit var stopBtn: Button
     private lateinit var goalsBtn: Button
     private lateinit var bikeBtn: Button
-    private lateinit var offRideRows: LinearLayout
+    private lateinit var menuBtn: Button
 
     private lateinit var hrCell: MetricView
     private lateinit var cadCell: MetricView
@@ -62,6 +62,17 @@ class MainActivity : Activity() {
     private lateinit var climbCell: MetricView
     private lateinit var timeCell: MetricView
     private lateinit var distCell: MetricView
+    // Extra tiles (chosen on the Display screen)
+    private lateinit var avgSpeedCell: MetricView
+    private lateinit var movingCell: MetricView
+    private lateinit var ascentCell: MetricView
+    private lateinit var elevCell: MetricView
+    private lateinit var avgHrCell: MetricView
+    private lateinit var clockCell: MetricView
+    private lateinit var allCells: Map<MetricView.Kind, MetricView>
+    private var gridSignature = ""
+    private var needsSizing = false       // set when the grid's rows change: size the tiles after the next layout
+    private val clockFmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
     private var focused: MetricView? = null
     private var wasRiding = false
@@ -155,6 +166,11 @@ class MainActivity : Activity() {
         resumed = true
         // The rider's zones (may have changed on the Rider settings screen)
         Zones.load(this)
+        // The debug log switch lives in About
+        debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)
+        DebugLog.enabled = debugOn
+        // The tile choice (may have changed on the Display screen)
+        if (::grid.isInitialized && TileStore.signature(this) != gridSignature) buildGrid()
         if (::hrCell.isInitialized) {
             hrCell.zoneLow = Zones.HR_LOW; hrCell.zoneHigh = Zones.HR_HIGH
             cadCell.zoneLow = Zones.CADENCE_LOW; cadCell.zoneHigh = Zones.CADENCE_HIGH
@@ -195,7 +211,7 @@ class MainActivity : Activity() {
         val riding = s.recording
 
         // A new ride: forget anything held from the last one.
-        if (riding && !wasRiding) listOf(hrCell, cadCell, speedCell, climbCell, timeCell, distCell).forEach { it.reset() }
+        if (riding && !wasRiding) allCells.values.forEach { it.reset() }
         wasRiding = riding
 
         hrCell.show(s.heartRate?.toString(), Zones.color(s.heartRate, Zones.HR_LOW, Zones.HR_HIGH), now, zone = s.heartRate)
@@ -239,6 +255,21 @@ class MainActivity : Activity() {
         val elev = s.elevationM?.let { String.format(Locale.US, "%.0f m", it) } ?: if (riding) "-- m" else null
         val climbGoal = gp[GoalType.CLIMB]?.let { "\u2191${it.current.toInt()}/${it.goal.value}" }
         climbCell.subText = listOfNotNull(elev, climbGoal).joinToString(" \u00B7 ").ifEmpty { null }
+
+        // Extra tiles
+        val mv = s.movingS
+        avgSpeedCell.show(if (riding && mv > 0) String.format(Locale.US, "%.1f", s.distanceM / mv * 3.6) else null, Color.WHITE, now)
+        movingCell.show(String.format(Locale.US, "%d:%02d:%02d", mv / 3600, (mv / 60) % 60, mv % 60), Color.WHITE, now)
+        ascentCell.show(if (riding) String.format(Locale.US, "%.0f", s.climbM) else null, Color.WHITE, now)
+        elevCell.show(s.elevationM?.let { String.format(Locale.US, "%.0f", it) }, Color.WHITE, now)
+        val avgHr = if (riding) s.hrAvg else null
+        avgHrCell.show(avgHr?.toString(), Zones.color(avgHr, Zones.HR_LOW, Zones.HR_HIGH), now)
+        clockCell.show(java.time.LocalTime.now().format(clockFmt), Color.WHITE, now)
+        // Goal bars also on the alternative tiles, if those are the ones chosen
+        movingCell.subText = timeGoal?.let { "of ${hmText(it.goal.value)}" }
+        movingCell.goalFraction = timeGoal?.fraction
+        ascentCell.subText = gp[GoalType.CLIMB]?.let { "of ${it.goal.value} m" }
+        ascentCell.goalFraction = gp[GoalType.CLIMB]?.fraction
 
         // Trend arrows: last 10 s compared with the last 60 s.
         if (riding) {
@@ -320,7 +351,7 @@ class MainActivity : Activity() {
         startBtn.visibility = if (riding) View.GONE else View.VISIBLE
         goalsBtn.visibility = startBtn.visibility
         bikeBtn.visibility = startBtn.visibility
-        offRideRows.visibility = if (riding) View.GONE else View.VISIBLE
+        menuBtn.visibility = startBtn.visibility
         stopBtn.visibility = if (riding) View.VISIBLE else View.GONE
 
         // Ride summary after Stop
@@ -454,17 +485,6 @@ class MainActivity : Activity() {
 
     private fun disarmStop() { stopArmedUntil = 0L; stopBtn.text = "Stop"; stopBtn.setTextColor(Color.WHITE) }
 
-    private fun shareLastRide() {
-        val uri = getSharedPreferences("app", 0).getString("lastRide", null)?.let(Uri::parse)
-            ?: return toast("No ride recorded yet.")
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/csv"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(send, "Share ride"))
-    }
-
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
     // Tap a cell: show it alone, large. Tap again: back to the grid.
@@ -494,14 +514,48 @@ class MainActivity : Activity() {
 
     /** The four main numbers share one size; time and distance each fit their own cell. */
     private fun shareSizes() {
-        val main = listOf(hrCell, cadCell, speedCell, climbCell).filter { it.width > 0 }
+        val shown = allCells.values.filter { it.width > 0 && it.parent != null && !it.focusedMode }
+        val main = shown.filter { it.kind.sharesSize }
         if (main.isNotEmpty()) {
             val sz = main.minOf { it.fittingSize(it.width, it.height) }
             main.forEach { it.valueSizePx = sz; it.invalidate() }
         }
-        listOf(timeCell, distCell).filter { it.width > 0 }.forEach {
+        shown.filter { !it.kind.sharesSize }.forEach {
             it.valueSizePx = it.fittingSize(it.width, it.height); it.invalidate()
         }
+    }
+
+    /** Lay out the chosen tiles, two per row, in the chosen order. */
+    private fun buildGrid() {
+        if (focused != null) focused?.let { toggleFocus(it) }
+        for (i in 0 until grid.childCount) (grid.getChildAt(i) as? LinearLayout)?.removeAllViews()
+        grid.removeAllViews()
+        allCells.values.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        for (pair in TileStore.shown(this).mapNotNull { allCells[it] }.chunked(2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { row.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)) }
+            grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        gridSignature = TileStore.signature(this)
+        // The grid's own size doesn't change, so its layout listener needs telling to size the new rows.
+        needsSizing = true
+        grid.requestLayout()
+    }
+
+    /** Everything else, off-ride: one list instead of rows of buttons. */
+    private fun mainMenu() {
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Progress" to { startActivity(Intent(this, HistoryActivity::class.java)) },
+            "Route\u2026" to { routeMenu() },
+            "Rider settings" to { startActivity(Intent(this, RiderActivity::class.java)) },
+            "Sensors" to { startActivity(Intent(this, SensorsActivity::class.java)) },
+            "Bikes" to { startActivity(Intent(this, BikesActivity::class.java)) },
+            "Display" to { startActivity(Intent(this, DisplayActivity::class.java)) },
+            "About" to { startActivity(Intent(this, AboutActivity::class.java)) }
+        )
+        android.app.AlertDialog.Builder(this)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
     }
 
     /** Pick the bike for the next ride, or open the Bikes screen. */
@@ -586,14 +640,22 @@ class MainActivity : Activity() {
         }
         root.addView(offBanner)
 
-        // Grid of six equal cells
+        // Every tile is created; the Display screen chooses which 4, 6 or 8 the grid shows.
         hrCell = MetricView(this, MetricView.Kind.HR).apply { zoneLow = Zones.HR_LOW; zoneHigh = Zones.HR_HIGH }
         cadCell = MetricView(this, MetricView.Kind.CADENCE).apply { zoneLow = Zones.CADENCE_LOW; zoneHigh = Zones.CADENCE_HIGH }
         speedCell = MetricView(this, MetricView.Kind.SPEED)
         climbCell = MetricView(this, MetricView.Kind.CLIMB)
         timeCell = MetricView(this, MetricView.Kind.TIME)
         distCell = MetricView(this, MetricView.Kind.DISTANCE)
-        val cells = listOf(hrCell, cadCell, speedCell, climbCell, timeCell, distCell)
+        avgSpeedCell = MetricView(this, MetricView.Kind.AVG_SPEED)
+        movingCell = MetricView(this, MetricView.Kind.MOVING)
+        ascentCell = MetricView(this, MetricView.Kind.ASCENT)
+        elevCell = MetricView(this, MetricView.Kind.ELEVATION)
+        avgHrCell = MetricView(this, MetricView.Kind.AVG_HR)
+        clockCell = MetricView(this, MetricView.Kind.CLOCK)
+        val cells = listOf(hrCell, cadCell, speedCell, climbCell, timeCell, distCell,
+            avgSpeedCell, movingCell, ascentCell, elevCell, avgHrCell, clockCell)
+        allCells = cells.associateBy { it.kind }
         // Double-tap to enlarge a cell (a single brush or bump on rough roads does nothing).
         // Long-press CLIMB to hide or show its number (it is always recorded).
         climbCell.hidden = getSharedPreferences("app", 0).getBoolean("hideClimb", false)
@@ -619,13 +681,12 @@ class MainActivity : Activity() {
         }
 
         grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (pair in cells.chunked(2)) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            pair.forEach { row.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)) }
-            grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        }
+        buildGrid()
         grid.addOnLayoutChangeListener { _, l, t, r, b, oL, oT, oR, oB ->
-            if (r - l != oR - oL || b - t != oB - oT) grid.post { shareSizes() }
+            if (needsSizing || r - l != oR - oL || b - t != oB - oT) {
+                needsSizing = false
+                grid.post { shareSizes() }
+            }
         }
 
         focusHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -685,33 +746,11 @@ class MainActivity : Activity() {
         stopBtn = button("Stop") { stopRide() }
         goalsBtn = button("Goals") { startActivity(Intent(this@MainActivity, GoalsActivity::class.java)) }
         bikeBtn = button("Bike") { bikeMenu() }.apply { setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END }
-        root.addView(LinearLayout(this).apply { addView(startBtn); addView(goalsBtn); addView(bikeBtn); addView(stopBtn) })
+        menuBtn = button("Menu") { mainMenu() }
+        // Start (or Stop) gets its own full-width row; Goals, Bike and Menu share the next, so labels don't wrap.
+        root.addView(LinearLayout(this).apply { addView(startBtn); addView(stopBtn) })
+        root.addView(LinearLayout(this).apply { addView(goalsBtn); addView(bikeBtn); addView(menuBtn) })
 
-        offRideRows = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(LinearLayout(context).apply {
-                addView(button("Progress") { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) })
-                addView(button("Route") { routeMenu() })
-                addView(button("Share last ride") { shareLastRide() })
-            })
-            // At most three buttons a row, so labels don't wrap with larger system fonts
-            addView(LinearLayout(context).apply {
-                addView(button("Rider") { startActivity(Intent(this@MainActivity, RiderActivity::class.java)) })
-                addView(button("Sensors") { startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) })
-                addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
-            })
-            addView(LinearLayout(context).apply {
-                addView(button(if (debugOn) "Debug: on" else "Debug: off") {
-                    debugOn = !debugOn
-                    getSharedPreferences("app", 0).edit().putBoolean("debug", debugOn).apply()
-                    DebugLog.enabled = debugOn
-                    (it as Button).text = if (debugOn) "Debug: on" else "Debug: off"
-                })
-                // Keeps Debug at a third of the width, like the buttons above
-                addView(View(context), LinearLayout.LayoutParams(0, 0, 2f))
-            })
-        }
-        root.addView(offRideRows)
         return root
     }
 }

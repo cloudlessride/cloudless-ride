@@ -2,6 +2,14 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.22: choose your tiles, tidier main screen
+
+- Display screen (Menu > Display): show 4, 6 or 8 tiles and choose them and their order (▲ ▼), with a small preview. The first 4/6/8 in the list are shown. Reset returns to today's six.
+- Six new tiles: average speed, moving time, total climb (m), elevation, average heart rate, clock. A tile whose sensor isn't connected shows --. Ready for future sensors (a power meter tile would join the list).
+- Main screen before a ride: Start, Goals, Bike and one Menu button (Progress, Route, Rider settings, Sensors, Bikes, Display, About) instead of three rows of buttons.
+- Debug moved to About ("Debug log"), with a note that the log contains sensor Bluetooth addresses.
+- Share any ride: "Share this ride (CSV)" on a ride opened from Progress (replaces "Share last ride").
+
 ## Version 0.21: Rider settings
 
 - New Rider settings screen (button "Rider", off-ride): your own heart rate and cadence zones, kept apart from app settings. They were fixed in the code. Steppers, or tap the number to type it; low always stays below high.

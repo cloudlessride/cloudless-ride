@@ -105,7 +105,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         bike = BikeStore.active(this)
         DebugLog.add("bike: ${bike.name}, wheel ${bike.circumferenceMm} mm")
         file?.line("time,elapsed_s,heart_rate,cadence_rpm,speed_kmh,speed_source,distance_m,altitude_m,grade_pct,lat,lon,elevation_m,bike")
-        getSharedPreferences("app", 0).edit().putString("lastRide", file?.uri?.toString()).apply()
+        getSharedPreferences("app", 0).edit().remove("lastRide").apply()   // no longer used (was "Share last ride")
 
         // Fresh start for every ride, even if the service is reused.
         calcs.clear(); cscAtBy.clear(); grade = GradeCalc()
@@ -138,6 +138,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         val goalSet = GoalStore.current(this).copy()
         goalTracker = if (goalSet.active.isNotEmpty()) GoalTracker(goalSet) else null
         RideState.goals = goalTracker?.progress(stats).orEmpty(); RideState.movingS = 0   // labels show at once
+        RideState.climbM = 0.0; RideState.hrAvg = null
         RideState.banner = null; RideState.goalSummary = null
         RideState.goalLines = emptyList(); RideState.series = null
         seriesBuilder = RideSeries.Builder()
@@ -246,6 +247,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             stats.add(elapsed, hr, cad, speed, distanceM, grade.altitudeM)
             seriesBuilder.add(elapsed, hr, cad, speed, RideState.elevationM ?: grade.altitudeM, lat, lon)
             RideState.movingS = stats.movingSeconds
+            RideState.climbM = stats.climbM; RideState.hrAvg = stats.hrAvg
             goalTracker?.let { gt ->
                 gt.update(stats, cad)?.let { (msg, pattern) ->
                     vibrate(pattern)

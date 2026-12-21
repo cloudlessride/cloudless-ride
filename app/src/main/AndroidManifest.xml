@@ -50,6 +50,11 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".DisplayActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".RiderActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
