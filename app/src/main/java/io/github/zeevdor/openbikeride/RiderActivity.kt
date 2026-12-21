@@ -29,16 +29,7 @@ class RiderActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Zones.load(this)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((14 * dp).toInt(), b.top + (10 * dp).toInt(), (14 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
+        body = Ui.screen(this, "Rider settings") { riderInfo() }
         render()
     }
 
@@ -51,21 +42,12 @@ class RiderActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
-        body.addView(text("\u2190 Back", 17f, Color.LTGRAY).apply {
-            setPadding(0, (6 * dp).toInt(), (24 * dp).toInt(), (10 * dp).toInt())
-            setOnClickListener { finish() }
-        })
-        body.addView(text("RIDER SETTINGS", 20f, bold = true))
-        body.addView(text("Your own numbers. They colour the HR and CAD tiles (white in the zone, blue below, amber above), " +
-            "the ride summary and Progress. Changes apply from the next ride.", 14f, Color.LTGRAY))
         if (RideState.recording) body.addView(text("A ride is running: changes apply from the next ride.", 14f, Zones.AMBER))
 
         // Heart rate zone
         section("HEART RATE ZONE (bpm)")
-        body.addView(text("An easy endurance zone: you can still speak in full sentences (the talk test). " +
-            "A guide, not medical advice.", 14f, Color.LTGRAY))
-        rangeRow("Low", { Zones.HR_LOW }, { Zones.HR_RANGE.first }, { Zones.HR_HIGH - 1 }) { Zones.saveHr(this, it, Zones.HR_HIGH) }
-        rangeRow("High", { Zones.HR_HIGH }, { Zones.HR_LOW + 1 }, { Zones.HR_RANGE.last }) { Zones.saveHr(this, Zones.HR_LOW, it) }
+        rangeRow("Low", "heart rate low", { Zones.HR_LOW }, { Zones.HR_RANGE.first }, { Zones.HR_HIGH - 1 }) { Zones.saveHr(this, it, Zones.HR_HIGH) }
+        rangeRow("High", "heart rate high", { Zones.HR_HIGH }, { Zones.HR_LOW + 1 }, { Zones.HR_RANGE.last }) { Zones.saveHr(this, Zones.HR_LOW, it) }
         body.addView(Button(this).apply {
             text = "Suggest from my age and resting heart rate"; isAllCaps = false
             setOnClickListener { suggest() }
@@ -73,10 +55,8 @@ class RiderActivity : Activity() {
 
         // Cadence zone
         section("CADENCE ZONE (rpm)")
-        body.addView(text("Pedal turns per minute. Many riders find 80 to 95 easy on the knees; " +
-            "if that feels too fast for now, start lower and raise it.", 14f, Color.LTGRAY))
-        rangeRow("Low", { Zones.CADENCE_LOW }, { Zones.CADENCE_RANGE.first }, { Zones.CADENCE_HIGH - 1 }) { Zones.saveCadence(this, it, Zones.CADENCE_HIGH) }
-        rangeRow("High", { Zones.CADENCE_HIGH }, { Zones.CADENCE_LOW + 1 }, { Zones.CADENCE_RANGE.last }) { Zones.saveCadence(this, Zones.CADENCE_LOW, it) }
+        rangeRow("Low", "cadence low", { Zones.CADENCE_LOW }, { Zones.CADENCE_RANGE.first }, { Zones.CADENCE_HIGH - 1 }) { Zones.saveCadence(this, it, Zones.CADENCE_HIGH) }
+        rangeRow("High", "cadence high", { Zones.CADENCE_HIGH }, { Zones.CADENCE_LOW + 1 }, { Zones.CADENCE_RANGE.last }) { Zones.saveCadence(this, Zones.CADENCE_LOW, it) }
 
         body.addView(Button(this).apply {
             text = "Reset to defaults (HR ${Zones.DEF_HR_LOW} to ${Zones.DEF_HR_HIGH}, cadence ${Zones.DEF_CADENCE_LOW} to ${Zones.DEF_CADENCE_HIGH})"
@@ -90,14 +70,23 @@ class RiderActivity : Activity() {
 
         // Past rides
         section("PAST RIDES")
-        body.addView(text("Progress shows each ride's time in the zones as counted with the zones set at the time. " +
-            "You can recount all of them with the zones above. (Opening a single ride from Progress always " +
-            "reads it from its file with your current zones.)", 14f, Color.LTGRAY))
+        body.addView(text("Past rides keep the zones they were ridden with until recounted.", 14f, Color.LTGRAY))
         body.addView(Button(this).apply {
             text = "Recount past rides with these zones"; isAllCaps = false
             setOnClickListener { confirmRecount() }
         }, full())
     }
+
+    private fun riderInfo() =
+        "Your own numbers. They colour the HR and CAD tiles (white in the zone, blue below, amber above), " +
+        "the ride summary and Progress. Changes apply from the next ride.\n\n" +
+        "Heart rate zone: an easy endurance zone. You can still speak in full sentences (the talk test). " +
+        "The suggestion estimates your maximum as 208 - 0.7 x age (Tanaka) and takes 60 to 70% of the range " +
+        "between resting and maximum (Karvonen). Real maximums vary a lot. A guide, not medical advice.\n\n" +
+        "Cadence zone: pedal turns per minute. Many riders find 80 to 95 easy on the knees; if that feels too fast " +
+        "for now, start lower and raise it.\n\n" +
+        "Past rides: Progress shows each ride's time in the zones as counted with the zones set at the time. " +
+        "Recount to use the zones above. Opening a single ride always reads it from its file with your current zones."
 
     private fun section(s: String) = body.addView(text(s, 13f, Color.GRAY, bold = true).apply {
         setPadding(0, (18 * dp).toInt(), 0, (2 * dp).toInt())
@@ -107,17 +96,18 @@ class RiderActivity : Activity() {
         .apply { topMargin = (top * dp).toInt() }
 
     /** "Low   [-]  115  [+]": tap the number to type it. Limits keep low below high. */
-    private fun rangeRow(label: String, get: () -> Int, min: () -> Int, max: () -> Int, set: (Int) -> Unit) {
-        val value = text(get().toString(), 24f, bold = true).apply { gravity = Gravity.CENTER }
-        fun change(to: Int) { set(to.coerceIn(min(), max())); value.text = get().toString() }
+    private fun rangeRow(label: String, what: String, get: () -> Int, min: () -> Int, max: () -> Int, set: (Int) -> Unit) {
+        fun describe() = "$what ${get()}, tap to type"   // TalkBack reads this instead of the text, so it holds the number
+        val value = text(get().toString(), 24f, bold = true).apply { gravity = Gravity.CENTER; contentDescription = describe() }
+        fun change(to: Int) { set(to.coerceIn(min(), max())); value.text = get().toString(); value.contentDescription = describe() }
         value.setOnClickListener { typeIn(label, get(), min(), max()) { change(it) } }
         val big = (52 * dp).toInt()
         body.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, 16f), LinearLayout.LayoutParams((70 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(Button(context).apply { text = "\u2212"; setOnClickListener { change(get() - 1) } }, LinearLayout.LayoutParams(big, big))
+            addView(Button(context).apply { text = "\u2212"; contentDescription = "Decrease $what"; setOnClickListener { change(get() - 1) } }, LinearLayout.LayoutParams(big, big))
             addView(value, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(context).apply { text = "+"; setOnClickListener { change(get() + 1) } }, LinearLayout.LayoutParams(big, big))
+            addView(Button(context).apply { text = "+"; contentDescription = "Increase $what"; setOnClickListener { change(get() + 1) } }, LinearLayout.LayoutParams(big, big))
         })
     }
 

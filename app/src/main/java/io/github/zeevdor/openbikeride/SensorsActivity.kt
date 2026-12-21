@@ -56,16 +56,7 @@ class SensorsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SensorStore.migrate(this)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((14 * dp).toInt(), b.top + (10 * dp).toInt(), (14 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
+        body = Ui.screen(this, "Sensors") { sensorsInfo() }
         render()
     }
 
@@ -85,12 +76,6 @@ class SensorsActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
-        body.addView(text("\u2190 Back", 17f, Color.LTGRAY).apply {
-            setPadding(0, (6 * dp).toInt(), (24 * dp).toInt(), (10 * dp).toInt())
-            setOnClickListener { finish() }
-        })
-        body.addView(text("SENSORS", 20f, bold = true))
-        body.addView(text("Shared by all bikes. Speed sensor optional: without one, GPS gives speed.", 14f, Color.LTGRAY))
 
         val df = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault())
         for (role in SensorStore.ROLES) {
@@ -140,11 +125,9 @@ class SensorsActivity : Activity() {
             val roles = SensorStore.rolesOf(this, f.address)
             val kind = if (f.isCsc) "speed/cadence" else "heart rate"
             val already = if (roles.isNotEmpty()) "  (paired: ${roles.joinToString { SensorStore.label(it).lowercase(Locale.US) }})" else ""
-            body.addView(text("${f.name ?: "Unnamed"}  \u00B7  $kind  \u00B7  \u2026${f.address.takeLast(5)}$already", 16f, Zones.BLUE).apply {
-                setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
-                isClickable = true
-                setOnClickListener { pair(f) }
-            })
+            // A found sensor: a card row you tap to pair (controls are never blue: blue means "below zone").
+            body.addView(Ui.row(this, f.name ?: "Unnamed", "$kind  \u00B7  \u2026${f.address.takeLast(5)}$already",
+                Ui.Icon.SENSORS) { pair(f) }, Ui.cardParams(this, 8))
         }
         body.addView(Button(this).apply {
             text = "Forget all sensors"
@@ -158,6 +141,15 @@ class SensorsActivity : Activity() {
             topMargin = (20 * dp).toInt()
         })
     }
+
+    private fun sensorsInfo() =
+        "Sensors are shared by all bikes. A speed sensor is optional: without one, GPS gives speed and distance.\n\n" +
+        "A Magene S3+ works in cadence mode (on the crank) or speed mode (on the wheel hub). When you pair it, " +
+        "its first data tells the app which mode it is in; if you switch a sensor's mode or swap two, the roles follow. " +
+        "A combined speed and cadence sensor fills both roles.\n\n" +
+        "During a ride the app only connects to your paired sensors, plus a first heart rate or cadence sensor if " +
+        "none is paired yet. A speed sensor is only added here.\n\n" +
+        "Forget removes a pairing; the sensor can be paired again any time."
 
     private fun permitted() = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }

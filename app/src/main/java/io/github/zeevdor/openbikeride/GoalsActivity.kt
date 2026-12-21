@@ -32,16 +32,7 @@ class GoalsActivity : Activity() {
         super.onCreate(savedInstanceState)
         Zones.load(this)
         set = GoalStore.current(this)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((14 * dp).toInt(), b.top + (10 * dp).toInt(), (14 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
+        body = Ui.screen(this, "Goals for the next ride")
         render()
     }
 
@@ -67,11 +58,6 @@ class GoalsActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
-        body.addView(text("← Back", 17f, Color.LTGRAY).apply {
-            setPadding(0, (6 * dp).toInt(), (24 * dp).toInt(), (10 * dp).toInt())
-            setOnClickListener { finish() }
-        })
-        body.addView(text("GOALS FOR THE NEXT RIDE", 20f, bold = true))
         summaryLine = text(summaryText(), 15f, Color.LTGRAY).apply {
             setPadding(0, (4 * dp).toInt(), 0, (10 * dp).toInt())
         }

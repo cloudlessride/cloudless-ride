@@ -303,7 +303,9 @@ class MainActivity : Activity() {
             else -> "GPS \u00B1${acc.toInt()} m"
         }
         pills.rightText = if (riding) (s.goals.firstOrNull()?.let { GoalTracker.label(it) } ?: goalKm?.let { "plan $it km" } ?: "")
-                          else AppInfo.version(this)
+                          else ""   // the version is in About
+        pills.contentDescription = "Sensors: heart rate ${s.hrStatus}, cadence ${s.cscStatus}" +
+            (if (pills.showSpd) ", speed ${s.spdStatus}" else "") + ", ${pills.gpsLabel}. Tap for details."
         pills.refresh()
 
         // Progress toward today's goal
@@ -316,6 +318,11 @@ class MainActivity : Activity() {
             riding && m != null && m.state != RouteMatcher.State.TO_ROUTE -> 1f - m.remainingM / m.route.totalM
             plan != null -> (s.distanceM / 1000 / plan).toFloat()
             else -> null
+        }
+        progress.kind = when {
+            riding && firstGoal != null -> ProgressLine.Kind.GOAL
+            riding && m != null && m.state != RouteMatcher.State.TO_ROUTE -> ProgressLine.Kind.ROUTE
+            else -> ProgressLine.Kind.PLAN
         }
         progress.visibility = if (riding && fraction != null) View.VISIBLE else View.INVISIBLE
         progress.fraction = fraction ?: 0f
@@ -371,18 +378,12 @@ class MainActivity : Activity() {
         }
 
         // Status line: only when something needs attention, or Debug is on
-        val allGood = s.hrStatus == "connected" && s.cscStatus == "connected" &&
-            (!s.spdPaired || s.spdStatus == "connected")
         val sensorLine = "Heart rate: ${s.hrStatus}    Cadence: ${s.cscStatus}" +
             if (s.spdPaired) "    Speed: ${s.spdStatus}" else ""
         when {
             debugOn -> {
                 status.visibility = View.VISIBLE; status.textSize = 11f
                 status.text = "$sensorLine\n${s.message}\n" + DebugLog.last(8)
-            }
-            riding && !allGood -> {
-                status.visibility = View.VISIBLE; status.textSize = 15f
-                status.text = sensorLine
             }
             !riding && s.message.isNotEmpty() && !showSummary -> {
                 status.visibility = View.VISIBLE; status.textSize = 15f
@@ -466,6 +467,13 @@ class MainActivity : Activity() {
             return toast("Speed needs precise location: Settings > Apps > Open Bike Ride > Location > Use precise location.")
         reloadHistory()
         stopGpsWarmup()   // the ride service runs GPS from here on
+        // Once, on the first ride: the hidden gestures
+        val app = getSharedPreferences("app", 0)
+        if (!app.getBoolean("gestureTip", false)) {
+            app.edit().putBoolean("gestureTip", true).apply()
+            android.widget.Toast.makeText(this, "Tip: double tap a tile to enlarge it. Tap the sensor pills for details.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
         startForegroundService(Intent(this, RideService::class.java).setAction(RideService.ACTION_START))
     }
 
@@ -542,19 +550,42 @@ class MainActivity : Activity() {
         grid.requestLayout()
     }
 
-    /** Everything else, off-ride: one list instead of rows of buttons. */
+    /** Everything else, off-ride: rounded card rows with an icon, label and \u203A. */
     private fun mainMenu() {
-        val items = listOf<Pair<String, () -> Unit>>(
-            "Progress" to { startActivity(Intent(this, HistoryActivity::class.java)) },
-            "Route\u2026" to { routeMenu() },
-            "Rider settings" to { startActivity(Intent(this, RiderActivity::class.java)) },
-            "Sensors" to { startActivity(Intent(this, SensorsActivity::class.java)) },
-            "Bikes" to { startActivity(Intent(this, BikesActivity::class.java)) },
-            "Display" to { startActivity(Intent(this, DisplayActivity::class.java)) },
-            "About" to { startActivity(Intent(this, AboutActivity::class.java)) }
+        val items = listOf<Triple<String, Ui.Icon, () -> Unit>>(
+            Triple("Progress", Ui.Icon.PROGRESS) { startActivity(Intent(this, HistoryActivity::class.java)) },
+            Triple("Route", Ui.Icon.ROUTE) { routeMenu() },
+            Triple("Rider settings", Ui.Icon.RIDER) { startActivity(Intent(this, RiderActivity::class.java)) },
+            Triple("Bikes", Ui.Icon.BIKES) { startActivity(Intent(this, BikesActivity::class.java)) },
+            Triple("Sensors", Ui.Icon.SENSORS) { startActivity(Intent(this, SensorsActivity::class.java)) },
+            Triple("Display", Ui.Icon.DISPLAY) { startActivity(Intent(this, DisplayActivity::class.java)) },
+            Triple("About", Ui.Icon.ABOUT) { startActivity(Intent(this, AboutActivity::class.java)) }
         )
+        val pad = (16 * dp).toInt()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setView(android.widget.ScrollView(this).apply { addView(list) })
+            .create()
+        items.forEachIndexed { i, (label, icon, action) ->
+            list.addView(Ui.row(this, label, null, icon) { dialog.dismiss(); action() }, Ui.cardParams(this, if (i == 0) 0 else 8))
+        }
+        dialog.show()
+    }
+
+    /** The sensor pills' details, on tap: one line per sensor. */
+    private fun sensorDetails() {
+        val s = RideState
+        val lines = mutableListOf(
+            "Heart rate: ${s.hrStatus}" + (s.hrBattery?.let { ", battery $it%" } ?: ""),
+            "Cadence: ${s.cscStatus}" + (s.cscBattery?.let { ", battery $it%" } ?: ""))
+        if (pills.showSpd) lines.add("Speed: ${s.spdStatus}" + (s.spdBattery?.let { ", battery $it%" } ?: ""))
+        lines.add(pills.gpsLabel)
+        val riding = RideState.recording
         android.app.AlertDialog.Builder(this)
-            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setTitle("Sensors")
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton("OK", null)
+            .apply { if (!riding) setNeutralButton("Sensors screen") { _, _ -> startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) } }
             .show()
     }
 
@@ -631,6 +662,9 @@ class MainActivity : Activity() {
 
         pills = SensorPills(this)
         root.addView(pills, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * dp).toInt()))
+        // Tap the pills for the sensors' details (instead of a text line while riding)
+        pills.isClickable = true
+        pills.setOnClickListener { sensorDetails() }
         offBanner = TextView(this).apply {
             setBackgroundColor(Zones.AMBER); setTextColor(Color.rgb(58, 38, 0))
             textSize = 18f; gravity = android.view.Gravity.CENTER
@@ -732,7 +766,9 @@ class MainActivity : Activity() {
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         progress = ProgressLine(this)
-        root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (2 * dp).toInt().coerceAtLeast(2)))
+        root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (14 * dp).toInt()).apply {
+            leftMargin = (6 * dp).toInt(); rightMargin = (6 * dp).toInt()
+        })
 
         status = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 15f; setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt()) }
         root.addView(status)

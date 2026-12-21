@@ -15,25 +15,13 @@ class PrivacyPolicyActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            // Keep clear of the status and navigation bars (Android 15+ draws edge to edge).
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((16 * dp).toInt(), b.top + (10 * dp).toInt(), (16 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
+        val body = Ui.screen(this, "Privacy")
         fun text(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
             text = s; textSize = size; setTextColor(color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
             setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
             body.addView(this)
         }
-        text("\u2190 Back", 17f, Color.LTGRAY).setOnClickListener { finish() }
-        text("Open Bike Ride privacy", 22f, bold = true)
         text("During a ride, this app reads your heart rate and speed/cadence sensors over Bluetooth, " +
             "and the phone's GPS and barometer.", 15f, Color.LTGRAY)
         text("It writes cadence readings to Health Connect on this phone, and saves each ride as a CSV file " +

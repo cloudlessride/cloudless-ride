@@ -235,6 +235,7 @@ object SummaryBuilder {
 class ZoneBar(ctx: Context, private val below: Int, private val inside: Int, private val above: Int,
               private val l1: String, private val l2: String, private val l3: String) : View(ctx) {
     private val dp = resources.displayMetrics.density
+    init { contentDescription = "$below percent $l1, $inside percent $l2, $above percent $l3" }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(187, 187, 187); textSize = 11 * dp; fontFeatureSettings = "tnum" }
     override fun onDraw(c: Canvas) {
@@ -260,6 +261,7 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
                 private val bandLo: Float, private val bandHi: Float, private val ref: Float?,
                 private val note: String, private val fmt: String) : View(ctx) {
     private val dp = resources.displayMetrics.density
+    init { contentDescription = "Chart over the ride. $note" }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = Color.rgb(232, 232, 232); strokeWidth = 1.6f * dp; strokeJoin = Paint.Join.ROUND
     }
@@ -314,6 +316,7 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
 /** Elevation profile, filled. */
 class AreaChart(ctx: Context, private val s: RideSeries) : View(ctx) {
     private val dp = resources.displayMetrics.density
+    init { contentDescription = "Elevation profile of the ride" }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(42, 42, 42) }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(154, 154, 154); strokeWidth = 1.5f * dp }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(120, 120, 120); textSize = 10 * dp; fontFeatureSettings = "tnum" }
@@ -343,6 +346,7 @@ class AreaChart(ctx: Context, private val s: RideSeries) : View(ctx) {
 /** Your track, north up: start ring, finish square, N marker and a scale bar. */
 class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
     private val dp = resources.displayMetrics.density
+    init { contentDescription = "Map of the ride's track, north up, with start and finish marked" }
     private val bg = Paint().apply { color = Color.rgb(12, 12, 12) }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = Color.rgb(176, 176, 176); strokeWidth = 2 * dp

@@ -100,9 +100,17 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
             text = lastText!!; color = lastColor; dim = true
             zoneValue = lastZone; gradePct = lastGrade
         } else {
-            text = "--"; color = Color.WHITE; dim = false
+            text = "--"; color = Color.rgb(110, 110, 110); dim = false   // grey: nothing measured
             zoneValue = null; gradePct = null
         }
+        // For screen readers: "Heart rate 124, in zone"
+        val where = when {
+            zoneHigh <= 0 || text == "--" -> ""
+            color == Zones.BLUE -> ", below zone"
+            color == Zones.AMBER -> ", above zone"
+            else -> ", in zone"
+        }
+        contentDescription = "${kind.title} ${if (text == "--") "no reading" else text}$where"
         invalidate()
     }
 
@@ -358,13 +366,32 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
 
 /** Hairline along the bottom: progress toward today's distance goal. */
 class ProgressLine(ctx: Context) : View(ctx) {
+    /** What the line measures, shown as a small icon at its left: the first goal, the route, or the plan's long ride. */
+    enum class Kind(val words: String) { GOAL("Goal"), ROUTE("Route"), PLAN("Long ride") }
+    var kind = Kind.PLAN
+        set(v) { if (field != v) { field = v; invalidate() } }
     var fraction = 0f
-        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+        set(v) {
+            field = v.coerceIn(0f, 1f); invalidate()
+            contentDescription = "${kind.words} progress ${(field * 100).toInt()} percent"
+        }
+    private val dp = resources.displayMetrics.density
     private val track = Paint().apply { color = Color.rgb(34, 34, 34) }
     private val fill = Paint().apply { color = Color.rgb(200, 200, 200) }
+    private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(170, 170, 170); style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; strokeCap = Paint.Cap.ROUND
+    }
     override fun onDraw(c: Canvas) {
-        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), track)
-        c.drawRect(0f, 0f, width * fraction, height.toFloat(), fill)
+        val h = height.toFloat(); val s = h            // icon box
+        val cy = h / 2
+        when (kind) {
+            Kind.GOAL -> { c.drawCircle(s / 2, cy, s * 0.38f, icon); c.drawCircle(s / 2, cy, s * 0.12f, icon) }
+            Kind.ROUTE -> { c.drawLine(s * 0.15f, h * 0.8f, s * 0.5f, h * 0.35f, icon); c.drawLine(s * 0.5f, h * 0.35f, s * 0.85f, h * 0.65f, icon) }
+            Kind.PLAN -> { c.drawLine(s * 0.25f, h * 0.9f, s * 0.25f, h * 0.1f, icon); c.drawLine(s * 0.25f, h * 0.15f, s * 0.8f, h * 0.3f, icon); c.drawLine(s * 0.8f, h * 0.3f, s * 0.25f, h * 0.5f, icon) }
+        }
+        val x0 = s + 6 * dp; val lh = 2 * dp
+        c.drawRect(x0, cy - lh / 2, width.toFloat(), cy + lh / 2, track)
+        c.drawRect(x0, cy - lh / 2, x0 + (width - x0) * fraction, cy + lh / 2, fill)
     }
 }
 

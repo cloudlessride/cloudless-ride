@@ -53,16 +53,7 @@ class DisplayActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((14 * dp).toInt(), b.top + (10 * dp).toInt(), (14 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
+        body = Ui.screen(this, "Display") { displayInfo() }
         render()
     }
 
@@ -76,13 +67,6 @@ class DisplayActivity : Activity() {
         val count = TileStore.count(this)
         val order = TileStore.order(this).toMutableList()
         body.removeAllViews()
-        body.addView(text("\u2190 Back", 17f, Color.LTGRAY).apply {
-            setPadding(0, (6 * dp).toInt(), (24 * dp).toInt(), (10 * dp).toInt())
-            setOnClickListener { finish() }
-        })
-        body.addView(text("DISPLAY", 20f, bold = true))
-        body.addView(text("Which tiles the ride screen shows, and in what order. " +
-            "A tile whose sensor isn't connected shows --.", 14f, Color.LTGRAY))
 
         // Number of tiles
         body.addView(text("TILES ON SCREEN", 13f, Color.GRAY, bold = true).apply { setPadding(0, (16 * dp).toInt(), 0, 0) })
@@ -119,17 +103,17 @@ class DisplayActivity : Activity() {
             if (i == count) body.addView(text("\u2014 not shown \u2014", 13f, Color.GRAY).apply {
                 gravity = Gravity.CENTER; setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             })
-            val big = (46 * dp).toInt()
+            val big = (48 * dp).toInt()
             body.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(text(if (i < count) "${i + 1}. ${k.title}" else k.title, 16f, if (i < count) Color.WHITE else Color.LTGRAY),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(Button(context).apply {
-                    text = "\u25B2"; isEnabled = i > 0
+                    text = "\u25B2"; isEnabled = i > 0; contentDescription = "Move ${k.title} up"
                     setOnClickListener { java.util.Collections.swap(order, i, i - 1); TileStore.save(this@DisplayActivity, count, order); render() }
                 }, LinearLayout.LayoutParams(big, big))
                 addView(Button(context).apply {
-                    text = "\u25BC"; isEnabled = i < order.size - 1
+                    text = "\u25BC"; isEnabled = i < order.size - 1; contentDescription = "Move ${k.title} down"
                     setOnClickListener { java.util.Collections.swap(order, i, i + 1); TileStore.save(this@DisplayActivity, count, order); render() }
                 }, LinearLayout.LayoutParams(big, big))
             })
@@ -140,7 +124,11 @@ class DisplayActivity : Activity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (16 * dp).toInt()
         })
-        body.addView(text("Double tap a tile while riding to enlarge it. Long-press CLIMB to hide its number; " +
-            "long-press KM to turn the route map north-up.", 13f, Color.GRAY))
     }
+
+    private fun displayInfo() =
+        "Which tiles the ride screen shows, and in what order. The first 4, 6 or 8 in the list are shown, " +
+        "left to right, top to bottom. A tile whose sensor isn't connected shows --.\n\n" +
+        "While riding: double tap a tile to enlarge it, double tap again to go back. Long-press CLIMB to hide " +
+        "its number. Long-press KM to turn the route map north-up."
 }

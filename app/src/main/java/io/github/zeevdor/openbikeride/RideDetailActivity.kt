@@ -17,17 +17,7 @@ class RideDetailActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Zones.load(this)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((14 * dp).toInt(), b.top + (10 * dp).toInt(), (14 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
-        body.addView(back())
+        body = Ui.screen(this, "Ride")
         body.addView(TextView(this).apply { text = "Reading ride..."; setTextColor(Color.LTGRAY); textSize = 15f })
 
         val name = intent.getStringExtra(EXTRA_NAME) ?: return finish()
@@ -38,15 +28,8 @@ class RideDetailActivity : Activity() {
         }.start()
     }
 
-    private fun back() = TextView(this).apply {
-        text = "← Back"; textSize = 17f; setTextColor(Color.LTGRAY)
-        setPadding(0, (6 * dp).toInt(), (24 * dp).toInt(), (10 * dp).toInt())
-        setOnClickListener { finish() }
-    }
-
     private fun show(name: String, read: Pair<RideStats, RideSeries>?, history: List<RideStats>) {
         body.removeAllViews()
-        body.addView(back())
         val saved = history.firstOrNull { it.name == name }
         if (read == null && saved == null) {
             body.addView(TextView(this).apply {
