@@ -6,47 +6,143 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import java.io.OutputStreamWriter
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
- * Brings ride files from elsewhere (for example the earlier RideCadence app's
- * Downloads/RideCadence folder) into Downloads/OpenBikeRide, so Progress and the
- * ride summaries can use them. Files are copied, the originals stay where they are.
+ * Brings rides from files into Downloads/OpenBikeRide, so Progress and the ride summaries
+ * can use them: this app's own CSV files (for example from the earlier RideCadence app)
+ * and TCX files (for example exported from Google Health). Originals stay where they are.
+ *
+ * In three steps, so questions can be asked in between: scan the picked files, let the
+ * screen ask about possible duplicates and the bike, then write the accepted rides.
+ * Imported rides are not written to Health Connect.
  */
 object RideImporter {
-    data class Result(val copied: Int, val skipped: Int, val notRides: Int, val addedToProgress: Int)
 
-    fun import(ctx: Context, uris: List<Uri>): Result {
-        var copied = 0; var skipped = 0; var notRides = 0
+    /** A ride found in a picked file, not yet imported. */
+    class Candidate(val uri: Uri, val name: String, val startMs: Long, val seconds: Long, val distanceM: Double,
+                    val tcx: Tcx.Activity?) {
+        val isTcx get() = tcx != null
+        val endMs get() = startMs + seconds * 1000
+    }
+
+    class Scan(val candidates: List<Candidate>, val alreadyHere: Int, val notRides: Int,
+               val notCycling: Int, val unreadable: Int, val tooLong: Int)
+
+    class Result(val tcx: Int, val csv: Int, val failed: Int, val addedToProgress: Int)
+
+    private val nameTime = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm")
+
+    fun scan(ctx: Context, uris: List<Uri>): Scan {
+        val out = mutableListOf<Candidate>()
+        var alreadyHere = 0; var notRides = 0; var notCycling = 0; var unreadable = 0; var tooLong = 0
+        val resolver = ctx.contentResolver
+        val names = mutableSetOf<String>()
+        for (uri in uris) {
+            val file = displayName(ctx, uri)
+            val lower = file?.lowercase(Locale.US)
+            when {
+                lower == null -> notRides++
+                lower.endsWith(".tcx") -> {
+                    val acts = try { resolver.openInputStream(uri)?.use { Tcx.parse(it) } }
+                               catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+                    if (acts == null) { unreadable++; continue }
+                    if (acts.isEmpty()) { notRides++; continue }
+                    acts.forEachIndexed { i, a ->
+                        if (!a.isCycling) { notCycling++; return@forEachIndexed }
+                        if (a.tooLong) { tooLong++; return@forEachIndexed }
+                        val base = "ride_" + Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(nameTime) + "_tcx"
+                        val name = if (acts.size > 1) "${base}_${i + 1}" else base
+                        if (name in names || exists(ctx, "$name.csv")) { alreadyHere++; return@forEachIndexed }
+                        names.add(name)
+                        out.add(Candidate(uri, name, a.startMs, a.seconds, a.distanceM, a))
+                    }
+                }
+                lower.endsWith(".csv") && !lower.contains("_debug") -> {
+                    val name = file.orEmpty().dropLast(4)   // without ".csv"
+                    if (name in names || exists(ctx, "$name.csv")) { alreadyHere++; continue }
+                    val c = try { resolver.openInputStream(uri)?.bufferedReader()?.use { csvSpan(uri, name, it) } } catch (_: Exception) { null }
+                    when (c) {
+                        null -> notRides++
+                        else -> { names.add(name); out.add(c) }
+                    }
+                }
+                else -> notRides++
+            }
+        }
+        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable, tooLong)
+    }
+
+    /** Start, length and distance of one of this app's ride files, read line by line. */
+    private fun csvSpan(uri: Uri, name: String, r: java.io.BufferedReader): Candidate? {
+        val header = r.readLine() ?: return null
+        if (!header.startsWith(RIDE_HEADER)) return null
+        var start: Long? = null; var lastEl = 0L; var lastD = 0.0
+        while (true) {
+            val f = (r.readLine() ?: break).split(',')
+            if (f.size < 9) continue
+            if (start == null) start = try { Instant.parse(f[0]).toEpochMilli() } catch (_: Exception) { null }
+            f[1].toLongOrNull()?.let { lastEl = it }
+            f[6].toDoubleOrNull()?.let { lastD = it }
+        }
+        return Candidate(uri, name, start ?: return null, lastEl, lastD, null)
+    }
+
+    /** Describes the existing (or already accepted) ride this one overlaps by more than half its time, or null. */
+    fun duplicateOf(c: Candidate, history: List<RideStats>, accepted: List<Candidate>): String? {
+        fun overlaps(s: Long, e: Long): Boolean {
+            val o = minOf(e, c.endMs) - maxOf(s, c.startMs)
+            return o > 0 && o > (c.endMs - c.startMs) / 2
+        }
+        history.firstOrNull { overlaps(it.startMs, it.startMs + it.seconds * 1000) }?.let {
+            return "your ride ${describe(it.startMs, it.distanceM)}"
+        }
+        accepted.firstOrNull { overlaps(it.startMs, it.endMs) }?.let {
+            return "another file in this import (${describe(it.startMs, it.distanceM)})"
+        }
+        return null
+    }
+
+    fun describe(startMs: Long, distanceM: Double): String =
+        Instant.ofEpochMilli(startMs).atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.getDefault())) +
+            String.format(Locale.US, ", %.1f km", distanceM / 1000)
+
+    /** Write the accepted rides. bike: for TCX rides (CSV files keep their own); "" = no bike recorded. */
+    fun write(ctx: Context, accepted: List<Candidate>, bike: String): Result {
         val resolver = ctx.contentResolver
         val before = try { HistoryStore.load(ctx).size } catch (_: Exception) { 0 }
-        for (uri in uris) {
-            val name = displayName(ctx, uri)
-            if (name == null || !name.endsWith(".csv") || name.contains("_debug")) { notRides++; continue }
-            // Check only the first line before copying anything, so a large non-ride file is never loaded.
-            val first = try {
-                resolver.openInputStream(uri)?.bufferedReader()?.use { it.readLine() }
-            } catch (_: Exception) { null }
-            if (first == null || !first.startsWith(RIDE_HEADER)) { notRides++; continue }
-            if (exists(ctx, name)) { skipped++; continue }
+        var tcx = 0; var csv = 0; var failed = 0
+        for (c in accepted) {
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.DISPLAY_NAME, "${c.name}.csv")
                 put(MediaStore.Downloads.MIME_TYPE, "text/csv")
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide")
             }
-            val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: continue
-            // Stream the copy; if either side can't be opened, remove the empty placeholder.
+            val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (target == null) { failed++; continue }
+            // If anything goes wrong, remove the partial file.
             val ok = try {
-                val input = resolver.openInputStream(uri)
-                val output = resolver.openOutputStream(target)
-                if (input == null || output == null) { input?.close(); output?.close(); false }
-                else { input.use { i -> output.use { o -> i.copyTo(o) } }; true }
+                val output = resolver.openOutputStream(target) ?: throw IllegalStateException("no output")
+                val a = c.tcx
+                if (a != null) {
+                    OutputStreamWriter(output).buffered(64 * 1024).use { Tcx.writeCsv(a, bike, it) }
+                } else {
+                    val input = resolver.openInputStream(c.uri) ?: run { output.close(); throw IllegalStateException("no input") }
+                    input.use { i -> output.use { o -> i.copyTo(o) } }
+                }
+                true
             } catch (_: Exception) { false }
-            if (ok) copied++ else resolver.delete(target, null, null)
+            if (ok) { if (c.isTcx) tcx++ else csv++ } else { failed++; resolver.delete(target, null, null) }
         }
         // Add the new files to the history used by Progress.
         try { HistoryStore.backfill(ctx) } catch (_: Exception) {}
         val after = try { HistoryStore.load(ctx).size } catch (_: Exception) { before }
-        return Result(copied, skipped, notRides, after - before)
+        return Result(tcx, csv, failed, after - before)
     }
 
     private fun displayName(ctx: Context, uri: Uri): String? = try {
@@ -54,8 +150,9 @@ object RideImporter {
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     } catch (_: Exception) { null }
 
-    /** A ride file of that name that this app already has. */
-    private fun exists(ctx: Context, name: String): Boolean =
+    /** A ride file of that name that this app already has in Downloads/OpenBikeRide. */
+    private fun exists(ctx: Context, fileName: String): Boolean =
         ctx.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
-            "${MediaStore.Downloads.DISPLAY_NAME} = ?", arrayOf(name), null)?.use { it.count > 0 } ?: false
+            "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
+            arrayOf(fileName, Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"), null)?.use { it.count > 0 } ?: false
 }

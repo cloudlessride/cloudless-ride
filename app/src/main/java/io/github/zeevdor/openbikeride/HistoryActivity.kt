@@ -100,7 +100,7 @@ class HistoryActivity : Activity() {
             .show()
     }
 
-    /** Pick ride CSVs, for example from Downloads/RideCadence of the earlier app. */
+    /** Pick ride files: this app's CSVs (for example from Downloads/RideCadence) and TCX files. */
     private fun pickRides() {
         val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(android.content.Intent.CATEGORY_OPENABLE)
@@ -120,21 +120,114 @@ class HistoryActivity : Activity() {
         data.clipData?.let { c -> for (i in 0 until c.itemCount) uris.add(c.getItemAt(i).uri) }
         if (uris.isEmpty()) data.data?.let { uris.add(it) }
         body.removeAllViews()
-        text("Importing ${uris.size} file(s)...", 15f)
+        text("Reading ${uris.size} file(s)...", 15f)
+        // 1. Scan the files (off the main thread)
         Thread {
-            val r = try { RideImporter.import(this, uris) } catch (_: Exception) { null }
-            val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
+            val scan = try { RideImporter.scan(this, uris) } catch (_: Exception) { null }
+            val history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                render(rides)
-                val msg = if (r == null) "Import failed." else
-                    "Imported ${r.copied}, ${r.addedToProgress} added to Progress" +
-                    (if (r.skipped > 0) ", ${r.skipped} already here" else "") +
-                    (if (r.notRides > 0) ", ${r.notRides} not ride files" else "") +
-                    (if (r.copied > r.addedToProgress) ". Rides under a minute or with gaps aren't listed." else ".")
-                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                if (scan == null) { render(history); showImportResult("Couldn't read the files."); return@runOnUiThread }
+                // 2. Ask about possible duplicates, then the bike, 3. then write
+                resolveDuplicates(scan.candidates, history) { accepted, duplicates ->
+                    chooseImportBike(accepted) { bike ->
+                        if (bike == null) { render(history); showImportResult("Import cancelled."); return@chooseImportBike }
+                        // Nothing left to write: report straight away.
+                        if (accepted.isEmpty()) {
+                            render(history); showImportResult(importMessage(scan, duplicates, RideImporter.Result(0, 0, 0, 0)))
+                            return@chooseImportBike
+                        }
+                        body.removeAllViews()
+                        text("Importing ${accepted.size} ride(s)...", 15f)
+                        Thread {
+                            val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
+                            val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                render(rides)
+                                showImportResult(importMessage(scan, duplicates, r))
+                            }
+                        }.start()
+                    }
+                }
             }
         }.start()
+    }
+
+    private fun importMessage(scan: RideImporter.Scan, duplicates: Int, r: RideImporter.Result?): String {
+        if (r == null) return "Import failed."
+        val imported = r.tcx + r.csv
+        val parts = mutableListOf<String>()
+        if (r.tcx > 0) parts.add("${r.tcx} TCX")
+        if (r.csv > 0) parts.add("${r.csv} CSV")
+        val skipped = listOfNotNull(
+            scan.notCycling.takeIf { it > 0 }?.let { "$it not cycling" },
+            duplicates.takeIf { it > 0 }?.let { "$it duplicates" },
+            scan.alreadyHere.takeIf { it > 0 }?.let { "$it already imported" },
+            scan.notRides.takeIf { it > 0 }?.let { "$it not ride files" },
+            scan.unreadable.takeIf { it > 0 }?.let { "$it unreadable" },
+            scan.tooLong.takeIf { it > 0 }?.let { "$it longer than 48 hours (broken times or left recording)" },
+            r.failed.takeIf { it > 0 }?.let { "$it couldn't be saved" })
+        return "Imported $imported ride(s)" + (if (parts.isNotEmpty()) " (${parts.joinToString(", ")})" else "") + ".\n" +
+            "Added to Progress: ${r.addedToProgress}." +
+            (if (imported > r.addedToProgress) " Rides under a minute aren't listed." else "") +
+            (if (skipped.isNotEmpty()) "\n\nSkipped: ${skipped.joinToString(", ")}." else "")
+    }
+
+    private fun showImportResult(msg: String) {
+        android.app.AlertDialog.Builder(this).setTitle("Import").setMessage(msg).setPositiveButton("OK", null).show()
+    }
+
+    /**
+     * For each ride that overlaps an existing one by more than half its time, ask.
+     * "Skip all" / "Import all" answer the remaining ones in this import.
+     */
+    private fun resolveDuplicates(cands: List<RideImporter.Candidate>, history: List<RideStats>,
+                                  done: (List<RideImporter.Candidate>, Int) -> Unit) {
+        val accepted = mutableListOf<RideImporter.Candidate>()
+        var duplicates = 0
+        var all: Boolean? = null          // null = ask, true = import the rest, false = skip the rest
+        fun step(i: Int) {
+            if (isFinishing || isDestroyed) return
+            var k = i
+            while (k < cands.size) {
+                val c = cands[k]
+                val clash = RideImporter.duplicateOf(c, history, accepted)
+                if (clash == null || all == true) { accepted.add(c); k++; continue }
+                if (all == false) { duplicates++; k++; continue }
+                val next = k + 1
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Possible duplicate")
+                    .setMessage("The ride ${RideImporter.describe(c.startMs, c.distanceM)} overlaps $clash.")
+                    .setItems(arrayOf("Skip", "Import anyway", "Skip all remaining duplicates", "Import all remaining")) { _, w ->
+                        when (w) {
+                            0 -> duplicates++
+                            1 -> accepted.add(c)
+                            2 -> { all = false; duplicates++ }
+                            else -> { all = true; accepted.add(c) }
+                        }
+                        step(next)
+                    }
+                    .setCancelable(false)
+                    .show()
+                return
+            }
+            done(accepted, duplicates)
+        }
+        step(0)
+    }
+
+    /** Which bike the imported TCX rides were on (CSV files keep their own). null = cancelled. */
+    private fun chooseImportBike(accepted: List<RideImporter.Candidate>, done: (String?) -> Unit) {
+        if (accepted.none { it.isTcx }) { done(""); return }
+        val bikes = BikeStore.all(this)
+        val items = bikes.map { it.name } + "No bike recorded"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Which bike were these ${accepted.count { it.isTcx }} TCX ride(s) on?")
+            .setItems(items.toTypedArray()) { _, i -> done(if (i < bikes.size) bikes[i].csvName else "") }
+            .setNegativeButton("Cancel import") { _, _ -> done(null) }
+            .setCancelable(false)
+            .show()
     }
 
     private fun text(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false, mono: Boolean = false,
@@ -163,7 +256,7 @@ class HistoryActivity : Activity() {
         }
         text("PROGRESS", 22f, bold = true)
         text(AppInfo.version(this), 12f, Color.GRAY)
-        text("Import rides from files", 15f, Zones.BLUE).apply {
+        text("Import rides from files (CSV or TCX)", 15f, Zones.BLUE).apply {
             setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             setOnClickListener { pickRides() }
         }
