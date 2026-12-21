@@ -201,7 +201,7 @@ class HistoryActivity : Activity() {
                 val next = k + 1
                 // A dialog can't show a message and a list together, so the choices are buttons in its own view.
                 val pad = (20 * dp).toInt()
-                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, pad / 2) }
                 box.addView(TextView(this).apply {
                     text = "The ride ${RideImporter.describe(c.startMs, c.distanceM)} overlaps $clash."
                     textSize = 16f; setPadding(0, 0, 0, (10 * dp).toInt())
@@ -211,9 +211,15 @@ class HistoryActivity : Activity() {
                     .setView(ScrollView(this).apply { addView(box) })
                     .setOnCancelListener { done(null, duplicates) }   // Back = cancel the import
                     .create()
+                dialog.setCanceledOnTouchOutside(false)   // a stray tap outside must not cancel the import
+                var chosen = false                        // one answer only, even on a double tap
                 fun choice(label: String, action: () -> Unit) = box.addView(android.widget.Button(this).apply {
                     text = label; isAllCaps = false
-                    setOnClickListener { dialog.setOnCancelListener(null); dialog.dismiss(); action() }
+                    setOnClickListener {
+                        if (chosen) return@setOnClickListener
+                        chosen = true
+                        dialog.setOnCancelListener(null); dialog.dismiss(); action()
+                    }
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 choice("Skip this one") { duplicates++; step(next) }
                 choice("Import anyway") { accepted.add(c); step(next) }
@@ -238,6 +244,8 @@ class HistoryActivity : Activity() {
             .setItems(items.toTypedArray()) { _, i -> done(if (i < bikes.size) bikes[i].csvName else "") }
             .setNegativeButton("Cancel import") { _, _ -> done(null) }
             .setOnCancelListener { done(null) }   // Back = cancel the import
+            .create()
+            .apply { setCanceledOnTouchOutside(false) }   // only Back or "Cancel import" cancel
             .show()
     }
 
