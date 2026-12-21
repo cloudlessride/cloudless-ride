@@ -97,8 +97,9 @@ class RiderActivity : Activity() {
 
     /** "Low   [-]  115  [+]": tap the number to type it. Limits keep low below high. */
     private fun rangeRow(label: String, what: String, get: () -> Int, min: () -> Int, max: () -> Int, set: (Int) -> Unit) {
-        val value = text(get().toString(), 24f, bold = true).apply { gravity = Gravity.CENTER; contentDescription = "$what, tap to type" }
-        fun change(to: Int) { set(to.coerceIn(min(), max())); value.text = get().toString() }
+        fun describe() = "$what ${get()}, tap to type"   // TalkBack reads this instead of the text, so it holds the number
+        val value = text(get().toString(), 24f, bold = true).apply { gravity = Gravity.CENTER; contentDescription = describe() }
+        fun change(to: Int) { set(to.coerceIn(min(), max())); value.text = get().toString(); value.contentDescription = describe() }
         value.setOnClickListener { typeIn(label, get(), min(), max()) { change(it) } }
         val big = (52 * dp).toInt()
         body.addView(LinearLayout(this).apply {
