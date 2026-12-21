@@ -135,29 +135,38 @@ class HistoryActivity : Activity() {
                     val accepted: List<RideImporter.Candidate> = picked
                     chooseImportBike(accepted) { bike ->
                         if (bike == null) { render(history); showImportResult("Import cancelled."); return@chooseImportBike }
-                        // Nothing left to write: report straight away.
-                        if (accepted.isEmpty()) {
-                            render(history); showImportResult(importMessage(scan, duplicates, RideImporter.Result(0, 0, 0, 0)))
-                            return@chooseImportBike
-                        }
-                        body.removeAllViews()
-                        text("Importing ${accepted.size} ride(s)...", 15f)
-                        Thread {
-                            val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
-                            val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
-                            runOnUiThread {
-                                if (isFinishing || isDestroyed) return@runOnUiThread
-                                render(rides)
-                                showImportResult(importMessage(scan, duplicates, r))
+                        // From a backup: settings and sensors, each only if chosen
+                        chooseRestore(scan.backupSettings) { groups ->
+                            if (groups == null) { render(history); showImportResult("Import cancelled. Nothing was imported."); return@chooseRestore }
+                            // Nothing to write: report straight away.
+                            if (accepted.isEmpty() && groups.isEmpty()) {
+                                render(history); showImportResult(importMessage(scan, duplicates, RideImporter.Result(0, 0, 0, 0), groups))
+                                return@chooseRestore
                             }
-                        }.start()
+                            body.removeAllViews()
+                            text("Importing ${accepted.size} ride(s)...", 15f)
+                            Thread {
+                                val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
+                                groups.forEach { g -> scan.backupSettings[g]?.let { json ->
+                                    try { Backup.restoreGroup(this, g, json) } catch (_: Exception) {}
+                                } }
+                                Zones.load(this)
+                                val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
+                                runOnUiThread {
+                                    if (isFinishing || isDestroyed) return@runOnUiThread
+                                    render(rides)
+                                    showImportResult(importMessage(scan, duplicates, r, groups))
+                                }
+                            }.start()
+                        }
                     }
                 }
             }
         }.start()
     }
 
-    private fun importMessage(scan: RideImporter.Scan, duplicates: Int, r: RideImporter.Result?): String {
+    private fun importMessage(scan: RideImporter.Scan, duplicates: Int, r: RideImporter.Result?,
+                              groups: List<String> = emptyList()): String {
         if (r == null) return "Import failed."
         val imported = r.tcx + r.csv
         val parts = mutableListOf<String>()
@@ -169,12 +178,15 @@ class HistoryActivity : Activity() {
             scan.alreadyHere.takeIf { it > 0 }?.let { "$it already imported" },
             scan.notRides.takeIf { it > 0 }?.let { "$it not ride files" },
             scan.unreadable.takeIf { it > 0 }?.let { "$it unreadable" },
+            scan.notBackup.takeIf { it > 0 }?.let { "$it ZIP not an Open Bike Ride backup" },
             scan.tooLong.takeIf { it > 0 }?.let { "$it longer than 48 hours (broken times or left recording)" },
             r.failed.takeIf { it > 0 }?.let { "$it couldn't be saved" })
         return "Imported $imported ride(s)" + (if (parts.isNotEmpty()) " (${parts.joinToString(", ")})" else "") + ".\n" +
             "Added to Progress: ${r.addedToProgress}." +
             (if (imported > r.addedToProgress) " Rides under a minute aren't listed." else "") +
-            (if (skipped.isNotEmpty()) "\n\nSkipped: ${skipped.joinToString(", ")}." else "")
+            (if (skipped.isNotEmpty()) "\n\nSkipped: ${skipped.joinToString(", ")}." else "") +
+            (if (groups.any { it != Backup.SENSORS }) "\n\nBikes and settings restored from the backup." else "") +
+            (if (Backup.SENSORS in groups) "\nPaired sensors restored." else "")
     }
 
     private fun showImportResult(msg: String) {
@@ -235,6 +247,95 @@ class HistoryActivity : Activity() {
         step(0)
     }
 
+    /**
+     * A backup's settings and sensors: a question for each, if the backup has them.
+     * done gets the groups to restore (empty = none), or null if the import was cancelled.
+     */
+    private fun chooseRestore(available: Map<String, String>, done: (List<String>?) -> Unit) {
+        val settings = available.keys.filter { it in Backup.SETTING_GROUPS }
+        val hasSensors = Backup.SENSORS in available
+        fun askSensors(chosen: List<String>) {
+            if (!hasSensors) { done(chosen); return }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Restore paired sensors?")
+                .setMessage("The backup includes your paired sensors. Restoring them lets this phone connect " +
+                    "without pairing again. It replaces any sensors paired here.")
+                .setPositiveButton("Restore") { _, _ -> done(chosen + Backup.SENSORS) }
+                .setNegativeButton("Skip") { _, _ -> done(chosen) }
+                .setOnCancelListener { done(null) }
+                .create().apply { setCanceledOnTouchOutside(false) }.show()
+        }
+        if (settings.isEmpty()) { askSensors(emptyList()); return }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Restore bikes and settings?")
+            .setMessage("The backup includes your bikes, rider zones, tiles, goals and long-ride goal. " +
+                "Restoring them replaces the ones on this phone.")
+            .setPositiveButton("Restore") { _, _ -> askSensors(settings) }
+            .setNegativeButton("Keep mine") { _, _ -> askSensors(emptyList()) }
+            .setOnCancelListener { done(null) }
+            .create().apply { setCanceledOnTouchOutside(false) }.show()
+    }
+
+    // --- Export ---
+
+    private fun chooseExport() {
+        val items = arrayOf("Backup (ZIP): to move to a new phone", "Rides table (CSV): for a spreadsheet or another app")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Export all rides")
+            .setItems(items) { _, i -> if (i == 0) backupOptions() else runExport { Backup.exportTable(this) } }
+            .show()
+    }
+
+    /** Options before the backup: settings (on) and paired sensors (off), with what they contain. */
+    private fun backupOptions() {
+        val pad = (20 * dp).toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        fun note(s: String) = box.addView(TextView(this).apply { text = s; textSize = 13f; setTextColor(Color.GRAY) })
+        box.addView(android.widget.CheckBox(this).apply { text = "Rides (always)"; isChecked = true; isEnabled = false })
+        val settings = android.widget.CheckBox(this).apply { text = "Bikes and settings"; isChecked = true }
+        box.addView(settings)
+        note("Bikes, rider zones, tiles, goals and long-ride goal.")
+        val sensors = android.widget.CheckBox(this).apply { text = "Paired sensors"; isChecked = false }
+        box.addView(sensors)
+        note("Their Bluetooth addresses: handy when moving phones (no pairing again), but they identify your sensors.")
+        note("\nThe backup holds your ride locations and heart rate. Share it only with people you trust.")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Backup")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Create backup") { _, _ ->
+                val s = settings.isChecked; val x = sensors.isChecked
+                runExport { Backup.exportZip(this, s, x) }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Runs an export off the main thread, then offers to share the file. */
+    private fun runExport(make: () -> Backup.Saved) {
+        val wait = android.app.AlertDialog.Builder(this).setMessage("Creating\u2026").setCancelable(false).show()
+        Thread {
+            val saved = try { make() } catch (_: Exception) { null }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                wait.dismiss()
+                if (saved == null) { showImportResult("Export failed. Nothing was saved."); return@runOnUiThread }
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Saved to Downloads")
+                    .setMessage("${saved.fileName}\n${saved.rides} ride(s).")
+                    .setPositiveButton("Share") { _, _ ->
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = if (saved.fileName.endsWith(".zip")) "application/zip" else "text/csv"
+                            putExtra(android.content.Intent.EXTRA_STREAM, saved.uri)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(android.content.Intent.createChooser(send, "Share"))
+                    }
+                    .setNegativeButton("Done", null)
+                    .show()
+            }
+        }.start()
+    }
+
     /** Which bike the imported TCX rides were on (CSV files keep their own). null = cancelled. */
     private fun chooseImportBike(accepted: List<RideImporter.Candidate>, done: (String?) -> Unit) {
         if (accepted.none { it.isTcx }) { done(""); return }
@@ -276,9 +377,13 @@ class HistoryActivity : Activity() {
         }
         text("PROGRESS", 22f, bold = true)
         text(AppInfo.version(this), 12f, Color.GRAY)
-        text("Import rides from files (CSV or TCX)", 15f, Zones.BLUE).apply {
+        text("Import rides from files (CSV, TCX or backup ZIP)", 15f, Zones.BLUE).apply {
             setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             setOnClickListener { pickRides() }
+        }
+        text("Export all rides (backup or table)", 15f, Zones.BLUE).apply {
+            setPadding(0, (4 * dp).toInt(), 0, (8 * dp).toInt())
+            setOnClickListener { chooseExport() }
         }
         // Bike filter, once there is more than one bike (or rides from more than one)
         val bikeCount = (BikeStore.all(this).map { it.csvName } + everyRide.map { it.bike }).distinct().size

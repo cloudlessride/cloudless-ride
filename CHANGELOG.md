@@ -2,6 +2,15 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.23: backup and export
+
+- "Export all rides" in Progress:
+  - Backup (ZIP), to move to a new phone: all ride files, plus bikes and settings (on by default) and paired sensors (off by default: their Bluetooth addresses identify your sensors). A note says the backup holds locations and heart rate.
+  - Rides table (CSV), for a spreadsheet or another app: one row per ride (date, bike, distance, times, average speed, climb, heart rate, cadence, time in zones, goals). No locations, no sensor addresses.
+  - Saved to Downloads, then Share or Done.
+- Import reads the backup ZIP: rides come in like any import (duplicates asked about), then two questions: restore bikes and settings (replaces this phone's), restore paired sensors. Other ZIP files are reported as not a backup.
+- Backups are read safely: only this app's own format, ride files only from the backup's rides folder, size limits per file.
+
 ## Version 0.22: choose your tiles, tidier main screen
 
 - Display screen (Menu > Display): show 4, 6 or 8 tiles and choose them and their order (▲ ▼), with a small preview. The first 4/6/8 in the list are shown. Reset returns to today's six.
