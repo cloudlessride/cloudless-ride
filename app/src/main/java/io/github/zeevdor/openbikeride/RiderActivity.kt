@@ -90,8 +90,9 @@ class RiderActivity : Activity() {
 
         // Past rides
         section("PAST RIDES")
-        body.addView(text("Each ride's time in the zones was counted with the zones set at the time. " +
-            "You can recount all of them with the zones above.", 14f, Color.LTGRAY))
+        body.addView(text("Progress shows each ride's time in the zones as counted with the zones set at the time. " +
+            "You can recount all of them with the zones above. (Opening a single ride from Progress always " +
+            "reads it from its file with your current zones.)", 14f, Color.LTGRAY))
         body.addView(Button(this).apply {
             text = "Recount past rides with these zones"; isAllCaps = false
             setOnClickListener { confirmRecount() }
@@ -124,7 +125,9 @@ class RiderActivity : Activity() {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER; setText(current.toString()); selectAll()
         }
-        AlertDialog.Builder(this).setTitle("$title ($min to $max)").setView(input)
+        val pad = (20 * dp).toInt()
+        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input, full(0)) }
+        AlertDialog.Builder(this).setTitle("$title ($min to $max)").setView(box)
             .setPositiveButton("OK") { _, _ -> input.text.toString().toIntOrNull()?.let(apply) }
             .setNegativeButton("Cancel", null).show()
     }

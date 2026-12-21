@@ -73,8 +73,9 @@ class RideStats(val name: String, val startMs: Long) {
     /** One line for the history file. */
     /** Take the zone counts from a fresh reading of the same ride (after the rider's zones changed). */
     fun takeZoneCounts(o: RideStats) {
-        hrCount = o.hrCount; hrBelow = o.hrBelow; hrIn = o.hrIn; hrAbove = o.hrAbove
-        cadCount = o.cadCount; cadBelow = o.cadBelow; cadIn = o.cadIn; cadAbove = o.cadAbove
+        // Sums and counts together, so averages always match the zone shares.
+        hrCount = o.hrCount; hrSum = o.hrSum; hrMax = o.hrMax; hrBelow = o.hrBelow; hrIn = o.hrIn; hrAbove = o.hrAbove
+        cadCount = o.cadCount; cadSum = o.cadSum; cadBelow = o.cadBelow; cadIn = o.cadIn; cadAbove = o.cadAbove
     }
 
     fun toLine() = listOf(
@@ -135,7 +136,8 @@ object HistoryStore {
         var done = 0; var missing = 0
         for (r in rides) {
             val id = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
-                "${MediaStore.Downloads.DISPLAY_NAME} = ?", arrayOf("${r.name}.csv"), null)
+                "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
+                arrayOf("${r.name}.csv", android.os.Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"), null)
                 ?.use { if (it.moveToFirst()) it.getLong(0) else null }
             val fresh = id?.let {
                 try {

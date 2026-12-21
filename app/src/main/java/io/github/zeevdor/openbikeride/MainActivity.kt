@@ -694,16 +694,21 @@ class MainActivity : Activity() {
                 addView(button("Route") { routeMenu() })
                 addView(button("Share last ride") { shareLastRide() })
             })
+            // At most three buttons a row, so labels don't wrap with larger system fonts
             addView(LinearLayout(context).apply {
                 addView(button("Rider") { startActivity(Intent(this@MainActivity, RiderActivity::class.java)) })
+                addView(button("Sensors") { startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) })
+                addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
+            })
+            addView(LinearLayout(context).apply {
                 addView(button(if (debugOn) "Debug: on" else "Debug: off") {
                     debugOn = !debugOn
                     getSharedPreferences("app", 0).edit().putBoolean("debug", debugOn).apply()
                     DebugLog.enabled = debugOn
                     (it as Button).text = if (debugOn) "Debug: on" else "Debug: off"
                 })
-                addView(button("About") { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) })
-                addView(button("Sensors") { startActivity(Intent(this@MainActivity, SensorsActivity::class.java)) })
+                // Keeps Debug at a third of the width, like the buttons above
+                addView(View(context), LinearLayout.LayoutParams(0, 0, 2f))
             })
         }
         root.addView(offRideRows)
