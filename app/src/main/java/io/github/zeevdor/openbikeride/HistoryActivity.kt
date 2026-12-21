@@ -495,7 +495,7 @@ class HistoryActivity : Activity() {
             Ui.pill(this, p.title, null, selected = p == period) { if (p != period) { period = p; render(everyRide) } }
         }))
         val chartCard = Ui.card(this)
-        chartCard.addView(WeekChart(this, bars, if (period == Period.YEARS) null else goal),
+        chartCard.addView(WeekChart(this, bars),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (230 * dp).toInt()))
         body.addView(chartCard, Ui.cardParams(this, 8))
 
@@ -518,14 +518,22 @@ class HistoryActivity : Activity() {
                 addView(Ui.text(context, "$date$bikeTag", 15f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(Ui.text(context, "\u203A", 18f, Ui.QUIET))
             })
-            val line = String.format(Locale.US, "%.1f km \u00B7 %s \u00B7 %.1f km/h \u00B7 %.0f m",
-                r.distanceM / 1000, hm(r.seconds), r.avgSpeedKmh, r.climbM)
+            val line = String.format(Locale.US, "%.1f km \u00B7 %s \u00B7 %.0f m climb",
+                r.distanceM / 1000, hm(r.seconds), r.climbM)
             card.addView(Ui.text(this, line, 14f, Ui.SOFT).apply { setPadding(0, (4 * dp).toInt(), 0, (6 * dp).toInt()) })
-            if (r.hrCount > 0) card.addView(Ui.ZoneStrip(this, r.hrBelow, r.hrIn, r.hrAbove),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (6 * dp).toInt()))
-            val extra = listOfNotNull(r.hrAvg?.let { "HR $it" }, r.cadAvg?.let { "cadence $it" }).joinToString(" \u00B7 ")
+            // Heart rate time in each zone, labelled with the share in the zone
+            if (r.hrCount > 0) card.addView(LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(Ui.text(context, "HR zone", 12f, Ui.QUIET), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    rightMargin = (8 * dp).toInt() })
+                addView(Ui.ZoneStrip(context, r.hrBelow, r.hrIn, r.hrAbove), LinearLayout.LayoutParams(0, (6 * dp).toInt(), 1f))
+                addView(Ui.text(context, "${r.pct(r.hrIn, r.hrCount)}% in", 12f, Ui.QUIET), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = (8 * dp).toInt() })
+            })
+            val extra = "Average: " + listOfNotNull(String.format(Locale.US, "%.1f km/h", r.avgSpeedKmh),
+                r.hrAvg?.let { "HR $it" }, r.cadAvg?.let { "cadence $it rpm" }).joinToString(" \u00B7 ")
             val goals = if (r.goalsTotal > 0) "goals ${r.goalsMet}/${r.goalsTotal}" else null
-            if (extra.isNotEmpty() || goals != null) card.addView(LinearLayout(this).apply {
+            card.addView(LinearLayout(this).apply {
                 setPadding(0, (6 * dp).toInt(), 0, 0)
                 addView(Ui.text(context, extra, 13f, Ui.QUIET), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (goals != null) {
@@ -533,7 +541,8 @@ class HistoryActivity : Activity() {
                     addView(Ui.text(context, goals + if (all) " \u2713" else "", 13f, if (all) Color.rgb(76, 175, 80) else Zones.AMBER, bold = true))
                 }
             })
-            card.contentDescription = "$date$bikeTag, $line" + (if (extra.isNotEmpty()) ", $extra" else "") + (goals?.let { ", $it" } ?: "")
+            card.contentDescription = "$date$bikeTag, $line" +
+                (if (r.hrCount > 0) ", heart rate in zone ${r.pct(r.hrIn, r.hrCount)} percent" else "") + ", $extra" + (goals?.let { ", $it" } ?: "")
             body.addView(card, Ui.cardParams(this, 8))
         }
         if (newestFirst.size > shown.size) {
@@ -548,9 +557,10 @@ class HistoryActivity : Activity() {
         "(+5, +10 or +15%, the pace you choose). Every 4th week is an easy week, at about 75% of it. The target " +
         "builds on what you actually rode, so a missed week just means it waits. The plan uses rides on all bikes.\n\n" +
         "A rough guide, not medical or coaching advice. Ease off if rides feel too hard.\n\n" +
-        "Chart: bar = total distance, dot = longest single ride, line = long-ride goal. Under each bar, the time " +
+        "Chart: bar = total distance in the period, dot = its longest single ride. Under each bar, the time " +
         "in your heart rate zone (blue below, white in, amber above) and the average cadence.\n\n" +
-        "Ride cards: the bar shows time below, in and above your heart rate zone."
+        "Ride cards: the bar shows the ride's time below (blue), in (white) and above (amber) your heart rate zone, " +
+        "with the share in the zone beside it. The last line has the ride's averages."
 }
 
 /** Shared by the import picker in HistoryActivity. */
@@ -577,8 +587,8 @@ class GoalBar(ctx: Context, private val goal: Int, private val longest: Double, 
     }
 }
 
-/** Bar chart: one bar per period, a dot for the longest ride, a line at the goal; under each bar its heart rate zone and cadence. */
-class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val goalKm: Int?) : View(ctx) {
+/** Bar chart: one bar per period, a dot for the longest ride; under each bar its heart rate zone and cadence. */
+class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
     private val dp = resources.displayMetrics.density
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 110, 110) }   // grey: blue means "below zone"
     private val zp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -591,9 +601,6 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val goalK
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
-    private val goal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Zones.AMBER; strokeWidth = 1 * dp; alpha = 180
-    }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(170, 170, 170); textSize = 11 * dp; textAlign = Paint.Align.CENTER
         fontFeatureSettings = "tnum"
@@ -601,18 +608,9 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val goalK
 
     override fun onDraw(c: Canvas) {
         val top = 16 * dp; val bottom = height - 48 * dp
-        val maxKm = max(max((goalKm ?: 0).toDouble(), bars.maxOfOrNull { it.totalKm } ?: 0.0), 10.0) * 1.05
+        val maxKm = max(bars.maxOfOrNull { it.totalKm } ?: 0.0, 10.0) * 1.05
         fun y(km: Double) = (bottom - (bottom - top) * (km / maxKm)).toFloat()
         val slot = width.toFloat() / bars.size
-        // Goal line, for the longest-ride dots, only with a long-ride goal
-        goalKm?.let { g ->
-            val gy = y(g.toDouble())
-            if (gy > bottom - 16 * dp) return@let   // too close to the axis next to big totals
-            c.drawLine(0f, gy, width.toFloat(), gy, goal)
-            txt.textAlign = Paint.Align.LEFT
-            c.drawText("goal $g km", 2 * dp, gy - 4 * dp, txt)
-            txt.textAlign = Paint.Align.CENTER
-        }
         bars.forEachIndexed { i, b ->
             val cx = slot * i + slot / 2
             val bw = kotlin.math.min(slot * 0.55f, 44 * dp)   // one or two years: keep bars narrow
