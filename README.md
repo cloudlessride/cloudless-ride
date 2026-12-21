@@ -60,7 +60,7 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 2. Open Open Bike Ride, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
 3. Ride. The screen stays on.
 4. At the end tap Stop in Open Bike Ride, then end the workout in Google Health.
-5. Each ride is saved as a CSV file in Downloads/OpenBikeRide (open it with the Files app). "Share last ride" sends it anywhere you choose.
+5. Each ride is saved as a CSV file in Downloads/OpenBikeRide (open it with the Files app). To send a ride anywhere you choose, open it in Progress and tap "Share this ride".
 
 ### Notes
 

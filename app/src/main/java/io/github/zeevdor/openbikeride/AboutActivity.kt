@@ -47,6 +47,22 @@ class AboutActivity : Activity() {
             startActivity(Intent(this, PrivacyPolicyActivity::class.java))
         }
         text("Made by zeevdor, with AI coding help.", 13f, Color.GRAY)
+
+        // App setting: the debug log
+        text("FOR TROUBLESHOOTING", 13f, Color.GRAY, bold = true).setPadding(0, (22 * dp).toInt(), 0, 0)
+        val prefs = getSharedPreferences("app", 0)
+        fun label() = if (prefs.getBoolean("debug", false)) "Debug log: on" else "Debug log: off"
+        body.addView(android.widget.Button(this).apply {
+            text = label(); isAllCaps = false
+            setOnClickListener {
+                val on = !prefs.getBoolean("debug", false)
+                prefs.edit().putBoolean("debug", on).apply()
+                DebugLog.enabled = on
+                text = label()
+            }
+        })
+        text("When on, each ride also saves a technical log next to its ride file, and the ride screen shows " +
+            "sensor details. The log includes your sensors' Bluetooth addresses, so check it before sharing.", 13f, Color.GRAY)
     }
 
     /** Opens a link in the browser; a phone without one just gets a note instead of a crash. */

@@ -16,13 +16,27 @@ import kotlin.math.min
  */
 class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
 
-    enum class Kind(val label: String, val template: String) {
-        HR("HEART RATE", "188"),
-        CADENCE("CADENCE", "188"),
-        SPEED("KM/H", "88.8"),
-        CLIMB("CLIMB", "+88%"),
-        TIME("TIME", "8:88:88"),
-        DISTANCE("KM", "188.8")
+    /**
+     * Every tile there is. title: name on the Display screen. needs: a sensor role whose
+     * absence leaves the tile at "--" (shown anyway), or null. New sensors (a power meter)
+     * add kinds here.
+     */
+    enum class Kind(val label: String, val template: String, val title: String, val needs: String? = null) {
+        HR("HEART RATE", "188", "Heart rate", SensorStore.HR),
+        CADENCE("CADENCE", "188", "Cadence", SensorStore.CAD),
+        SPEED("KM/H", "88.8", "Speed"),
+        CLIMB("CLIMB", "+88%", "Gradient (with elevation)"),
+        TIME("TIME", "8:88:88", "Ride time"),
+        DISTANCE("KM", "188.8", "Distance (and route map)"),
+        AVG_SPEED("AVG KM/H", "88.8", "Average speed"),
+        MOVING("MOVING", "8:88:88", "Moving time"),
+        ASCENT("CLIMBED M", "8888", "Total climb"),
+        ELEVATION("ELEVATION M", "8888", "Elevation"),
+        AVG_HR("AVG HR", "188", "Average heart rate", SensorStore.HR),
+        CLOCK("CLOCK", "88:88", "Time of day");
+
+        /** Numbers that share one size on the grid (times and distance fit their own cell). */
+        val sharesSize get() = this !in setOf(TIME, MOVING, CLOCK, DISTANCE)
     }
 
     private val dp = resources.displayMetrics.density
@@ -296,6 +310,46 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
                 c.drawPath(p, iconPaint)
                 c.drawCircle(5f, 19f, 2.2f, fillPaint)
                 c.drawCircle(19f, 5f, 2.2f, fillPaint)
+            }
+            Kind.AVG_SPEED -> {         // gauge with a level bar (average)
+                p.addArc(3f, 7f, 21f, 25f, 180f, 180f)
+                c.drawPath(p, iconPaint)
+                c.drawLine(7f, 14f, 17f, 14f, iconPaint)
+            }
+            Kind.MOVING -> {            // stopwatch with a forward arrow
+                c.drawCircle(11f, 13.5f, 7f, iconPaint)
+                c.drawLine(11f, 13.5f, 11f, 9.5f, iconPaint)
+                c.drawLine(9f, 3.5f, 13f, 3.5f, iconPaint)
+                c.drawLine(19f, 17f, 23f, 17f, iconPaint)
+                c.drawLine(21f, 15f, 23f, 17f, iconPaint); c.drawLine(21f, 19f, 23f, 17f, iconPaint)
+            }
+            Kind.ASCENT -> {            // up arrow over a hill
+                p.moveTo(2f, 21f); p.lineTo(9f, 12f); p.lineTo(13f, 17f); p.lineTo(16f, 14f); p.lineTo(22f, 21f); p.close()
+                c.drawPath(p, fillPaint)
+                c.drawLine(18f, 10f, 18f, 3f, iconPaint)
+                c.drawLine(15.5f, 5.5f, 18f, 3f, iconPaint); c.drawLine(20.5f, 5.5f, 18f, 3f, iconPaint)
+            }
+            Kind.ELEVATION -> {         // mountain with a level line
+                p.moveTo(2f, 20f); p.lineTo(10f, 7f); p.lineTo(14f, 13f); p.lineTo(17f, 9f); p.lineTo(22f, 20f); p.close()
+                c.drawPath(p, iconPaint)
+                c.drawLine(1f, 23f, 23f, 23f, iconPaint)
+            }
+            Kind.AVG_HR -> {            // heart outline with a level bar
+                p.moveTo(12f, 21f)
+                p.cubicTo(12f, 21f, 3f, 14.5f, 3f, 8.5f)
+                p.cubicTo(3f, 5.5f, 5.5f, 3.5f, 8f, 3.5f)
+                p.cubicTo(9.8f, 3.5f, 11.2f, 4.5f, 12f, 6f)
+                p.cubicTo(12.8f, 4.5f, 14.2f, 3.5f, 16f, 3.5f)
+                p.cubicTo(18.5f, 3.5f, 21f, 5.5f, 21f, 8.5f)
+                p.cubicTo(21f, 14.5f, 12f, 21f, 12f, 21f)
+                p.close()
+                c.drawPath(p, iconPaint)
+                c.drawLine(7f, 11f, 17f, 11f, iconPaint)
+            }
+            Kind.CLOCK -> {             // clock face
+                c.drawCircle(12f, 12f, 9f, iconPaint)
+                c.drawLine(12f, 12f, 12f, 6.5f, iconPaint)
+                c.drawLine(12f, 12f, 16f, 14f, iconPaint)
             }
         }
         c.restore()

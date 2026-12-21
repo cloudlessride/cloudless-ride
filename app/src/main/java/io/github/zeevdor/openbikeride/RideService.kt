@@ -138,6 +138,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         val goalSet = GoalStore.current(this).copy()
         goalTracker = if (goalSet.active.isNotEmpty()) GoalTracker(goalSet) else null
         RideState.goals = goalTracker?.progress(stats).orEmpty(); RideState.movingS = 0   // labels show at once
+        RideState.climbM = 0.0; RideState.hrAvg = null
         RideState.banner = null; RideState.goalSummary = null
         RideState.goalLines = emptyList(); RideState.series = null
         seriesBuilder = RideSeries.Builder()
@@ -246,6 +247,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             stats.add(elapsed, hr, cad, speed, distanceM, grade.altitudeM)
             seriesBuilder.add(elapsed, hr, cad, speed, RideState.elevationM ?: grade.altitudeM, lat, lon)
             RideState.movingS = stats.movingSeconds
+            RideState.climbM = stats.climbM; RideState.hrAvg = stats.hrAvg
             goalTracker?.let { gt ->
                 gt.update(stats, cad)?.let { (msg, pattern) ->
                     vibrate(pattern)

@@ -27,6 +27,9 @@ object RideState {
     // Goals for this ride
     @Volatile var goals: List<GoalProgress> = emptyList()
     @Volatile var movingS = 0L
+    /** Climbed so far (m) and average heart rate, for the extra tiles. */
+    @Volatile var climbM = 0.0
+    @Volatile var hrAvg: Int? = null
     @Volatile var banner: String? = null
     @Volatile var bannerUntil = 0L          // elapsedRealtime
     @Volatile var goalSummary: String? = null
