@@ -497,8 +497,10 @@ class HistoryActivity : Activity() {
             Ui.pill(this, p.title, null, selected = p == period) { if (p != period) { period = p; render(everyRide) } }
         }))
         val chartCard = Ui.card(this)
-        chartCard.addView(WeekChart(this, bars),
+        chartCard.addView(WeekChart(this, bars) { i -> periodDetails(bars[i].label, byPeriod[periods[i]].orEmpty()) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (230 * dp).toInt()))
+        chartCard.addView(Ui.text(this, "\u25CF longest single ride  \u00B7  tap a bar for its numbers", 12f, Ui.QUIET).apply {
+            setPadding(0, (8 * dp).toInt(), 0, 0) })
         body.addView(chartCard, Ui.cardParams(this, 8))
 
         // Every ride, newest first, each a card that opens its summary
@@ -553,13 +555,32 @@ class HistoryActivity : Activity() {
         body.addView(View(this), LinearLayout.LayoutParams(1, (24 * dp).toInt()))
     }
 
+    /** A period's exact numbers, when its bar is tapped. */
+    private fun periodDetails(label: String, rs: List<RideStats>) {
+        if (rs.isEmpty()) return
+        fun hm(s: Long) = String.format(Locale.US, "%d:%02d h", s / 3600, (s / 60) % 60)
+        val hrCount = rs.sumOf { it.hrCount }
+        val cadCount = rs.sumOf { it.cadCount }
+        val lines = listOfNotNull(
+            String.format(Locale.US, "Total: %.1f km", rs.sumOf { it.distanceM } / 1000),
+            "Rides: ${rs.size}",
+            String.format(Locale.US, "Longest ride: %.1f km", rs.maxOf { it.distanceM } / 1000),
+            "Time: ${hm(rs.sumOf { it.seconds })}",
+            String.format(Locale.US, "Climb: %.0f m", rs.sumOf { it.climbM }),
+            if (hrCount > 0) "Heart rate: ${rs.sumOf { it.hrBelow } * 100 / hrCount}% below, " +
+                "${rs.sumOf { it.hrIn } * 100 / hrCount}% in, ${rs.sumOf { it.hrAbove } * 100 / hrCount}% above zone" else null,
+            if (cadCount > 0) "Average cadence: ${rs.sumOf { it.cadSum } / cadCount} rpm" else null)
+        android.app.AlertDialog.Builder(this).setTitle(label).setMessage(lines.joinToString("\n"))
+            .setPositiveButton("OK", null).show()
+    }
+
     /** Background for the ⓘ button. */
     private fun progressInfo() =
         "Long-ride goal: each week one long, easy ride a little longer than your longest of the last two weeks " +
         "(+5, +10 or +15%, the pace you choose). Every 4th week is an easy week, at about 75% of it. The target " +
         "builds on what you actually rode, so a missed week just means it waits. The plan uses rides on all bikes.\n\n" +
         "A rough guide, not medical or coaching advice. Ease off if rides feel too hard.\n\n" +
-        "Chart: bar = total distance in the period, dot = its longest single ride. Under each bar, the time " +
+        "Chart: bar = total distance in the period, dot = its longest single ride; tap a bar for its exact numbers. Under each bar, the time " +
         "in your heart rate zone (blue below, white in, amber above) and the average cadence.\n\n" +
         "Ride cards: the bar shows the ride's time below (blue), in (white) and above (amber) your heart rate zone, " +
         "with the share in the zone beside it. The last line has the ride's averages."
@@ -590,7 +611,18 @@ class GoalBar(ctx: Context, private val goal: Int, private val longest: Double, 
 }
 
 /** Bar chart: one bar per period, a dot for the longest ride; under each bar its heart rate zone and cadence. */
-class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
+class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val onBar: ((Int) -> Unit)? = null) : View(ctx) {
+    /** Tap a bar: its period's exact numbers. */
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (onBar == null || bars.isEmpty()) return false
+        if (e.action == android.view.MotionEvent.ACTION_UP) {
+            val i = (e.x / (width.toFloat() / bars.size)).toInt().coerceIn(0, bars.size - 1)
+            if (bars[i].totalKm > 0) { onBar.invoke(i); performClick() }
+        }
+        return true
+    }
+    override fun performClick(): Boolean = super.performClick()
+
     private val dp = resources.displayMetrics.density
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 110, 110) }   // grey: blue means "below zone"
     private val zp = Paint(Paint.ANTI_ALIAS_FLAG)
