@@ -31,7 +31,7 @@ object RideImporter {
     }
 
     class Scan(val candidates: List<Candidate>, val alreadyHere: Int, val notRides: Int,
-               val notCycling: Int, val unreadable: Int)
+               val notCycling: Int, val unreadable: Int, val tooLong: Int)
 
     class Result(val tcx: Int, val csv: Int, val failed: Int, val addedToProgress: Int)
 
@@ -39,7 +39,7 @@ object RideImporter {
 
     fun scan(ctx: Context, uris: List<Uri>): Scan {
         val out = mutableListOf<Candidate>()
-        var alreadyHere = 0; var notRides = 0; var notCycling = 0; var unreadable = 0
+        var alreadyHere = 0; var notRides = 0; var notCycling = 0; var unreadable = 0; var tooLong = 0
         val resolver = ctx.contentResolver
         val names = mutableSetOf<String>()
         for (uri in uris) {
@@ -54,7 +54,7 @@ object RideImporter {
                     if (acts.isEmpty()) { notRides++; continue }
                     acts.forEachIndexed { i, a ->
                         if (!a.isCycling) { notCycling++; return@forEachIndexed }
-                        if (a.tooLong) { unreadable++; return@forEachIndexed }
+                        if (a.tooLong) { tooLong++; return@forEachIndexed }
                         val base = "ride_" + Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(nameTime) + "_tcx"
                         val name = if (acts.size > 1) "${base}_${i + 1}" else base
                         if (name in names || exists(ctx, "$name.csv")) { alreadyHere++; return@forEachIndexed }
@@ -74,7 +74,7 @@ object RideImporter {
                 else -> notRides++
             }
         }
-        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable)
+        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable, tooLong)
     }
 
     /** Start, length and distance of one of this app's ride files, read line by line. */
