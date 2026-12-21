@@ -2,6 +2,10 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.20.1: duplicate question fix
+
+- Import: the "Possible duplicate" question showed no choices and couldn't be closed. The choices are now buttons below the ride details (Skip this one, Import anyway, Skip all remaining duplicates, Import all remaining, Cancel import), and Back cancels the import with nothing written. The bike question can also be closed with Back.
+
 ## Version 0.20: import TCX rides
 
 - "Import rides from files" in Progress takes several files at once, now TCX as well as this app's CSV. TCX is what Google Health exports for a GPS workout (also Garmin, Strava and others).
