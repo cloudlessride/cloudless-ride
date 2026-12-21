@@ -2,6 +2,17 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.24: calmer screens, Progress as cards
+
+- Progress is cards like the ride screen: the long-ride goal in one card with a bar (0 to goal, your recent longest, this week's target), totals as four cards (week, month, year, all time), records in one card, each ride as a card with a heart rate zone bar. No monospace tables, so larger phone font sizes no longer break it.
+- Progress chart: grey bars, white dots; under each bar the heart rate zone strip and average cadence (the separate table is gone).
+- Colour has one job each: blue only means "below your zone". Controls are white labels on bordered pills (▾ opens a choice, › opens a screen) or card rows.
+- Same header on every screen: back arrow, title, and ⓘ for background explanations (zones and formulas, wheel size, sensor modes, the build-up plan, gestures). Short cues and warnings stay on the screen.
+- Ride screen: no sensor text line while riding; tap the sensor pills for details. "--" is grey. The progress line has a small icon for what it measures (goal, route, long ride). A one-time tip on the first ride about double tap and the pills.
+- Menu: rounded card rows with an icon, label and ›.
+- About: links as card rows, Debug log as a real switch.
+- Screen readers: tiles, pills, progress line, cards and charts are described (TalkBack).
+
 ## Version 0.23: backup and export
 
 - "Export all rides" in Progress:

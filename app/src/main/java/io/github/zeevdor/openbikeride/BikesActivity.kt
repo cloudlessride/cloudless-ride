@@ -25,16 +25,7 @@ class BikesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(body)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars())
-                v.setPadding((14 * dp).toInt(), b.top + (10 * dp).toInt(), (14 * dp).toInt(), b.bottom + (10 * dp).toInt())
-                insets
-            }
-        })
+        body = Ui.screen(this, "Bikes") { bikesInfo() }
         render()
     }
 
@@ -47,12 +38,7 @@ class BikesActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
-        body.addView(text("\u2190 Back", 17f, Color.LTGRAY).apply {
-            setPadding(0, (6 * dp).toInt(), (24 * dp).toInt(), (10 * dp).toInt())
-            setOnClickListener { finish() }
-        })
-        body.addView(text("BIKES", 20f, bold = true))
-        body.addView(text("Tap a bike to ride it next. Each ride records its bike.", 14f, Color.LTGRAY))
+        body.addView(text("Tap a bike to ride it next.", 14f, Color.LTGRAY))
         if (RideState.recording) body.addView(text("A ride is running: changes apply from the next ride.", 14f, Zones.AMBER))
 
         val active = BikeStore.active(this)
@@ -84,10 +70,16 @@ class BikesActivity : Activity() {
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (16 * dp).toInt()
         })
-        body.addView(text("\nWheel size is for the wheel with the speed sensor, front or rear: only that wheel is measured. " +
-            "Pick its tyre, or measure one roll of that wheel in mm. Without a speed sensor it isn't used (GPS gives speed). " +
-            "With one, the ride summary checks the size against GPS and offers a correction.", 13f, Color.GRAY))
     }
+
+    private fun bikesInfo() =
+        "Each ride records its bike, and Progress can show one bike's rides.\n\n" +
+        "Wheel size is for the wheel with the speed sensor, front or rear: only that wheel is measured. " +
+        "Pick its tyre, or for the best accuracy measure one roll of that wheel in mm (mark the tyre, roll one full " +
+        "turn with your weight on the bike, measure the distance).\n\n" +
+        "Without a speed sensor the size isn't used: GPS gives speed and distance. With one, after a ride with at " +
+        "least 3 km of good GPS the summary compares wheel and GPS distance and offers a corrected size if they " +
+        "differ by more than 2%."
 
     private fun confirmDelete(b: Bike) {
         AlertDialog.Builder(this)
