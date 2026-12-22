@@ -445,17 +445,15 @@ class HistoryActivity : Activity() {
         fun on(r: RideStats) = dateOf(r.startMs).format(rdf)
         body.addView(Ui.section(this, "Records"))
         val rec = Ui.card(this)
-        // Each record opens the ride that set it
-        fun record(label: String, value: String, date: String, ride: RideStats) {
+        rec.addView(Ui.pillRow(this, listOf(Ui.pill(this, "Choose records") { chooseRecords() })))
+        // A record opens the ride that set it, or the numbers of its week, month or streak
+        fun record(label: String, value: String, date: String, opens: String, onClick: () -> Unit) {
             rec.addView(LinearLayout(this).apply {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
                 minimumHeight = (48 * dp).toInt()
                 isClickable = true
-                setOnClickListener {
-                    startActivity(android.content.Intent(this@HistoryActivity, RideDetailActivity::class.java)
-                        .putExtra(RideDetailActivity.EXTRA_NAME, ride.name))
-                }
+                setOnClickListener { onClick() }
                 addView(Ui.text(context, label, 14f, Ui.SOFT), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END
@@ -463,13 +461,45 @@ class HistoryActivity : Activity() {
                     addView(Ui.text(context, date, 12f, Ui.QUIET).apply { gravity = android.view.Gravity.END })
                 })
                 addView(Ui.text(context, "\u203A", 18f, Ui.QUIET).apply { setPadding((10 * dp).toInt(), 0, 0, 0) })
-                contentDescription = "$label $value, $date. Opens the ride."
+                contentDescription = "$label $value, $date. $opens"
                 isScreenReaderFocusable = true
             })
         }
-        rides.maxByOrNull { it.distanceM }?.let { record("Longest ride", Units.dist1(it.distanceM), on(it), it) }
-        rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { record("Most climb", Units.height0(it.climbM), on(it), it) }
-        rides.maxByOrNull { it.seconds }?.let { record("Longest time", hm(it.seconds), on(it), it) }
+        fun ride(label: String, value: String, r: RideStats) = record(label, value, on(r), "Opens the ride.") {
+            startActivity(android.content.Intent(this@HistoryActivity, RideDetailActivity::class.java)
+                .putExtra(RideDetailActivity.EXTRA_NAME, r.name))
+        }
+        fun weekOf(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val chosen = RecordStore.chosen(this)
+        val before = rec.childCount
+        for (k in chosen) when (k) {
+            ProgressRecord.LONGEST -> rides.maxByOrNull { it.distanceM }?.let { ride(k.label, Units.dist1(it.distanceM), it) }
+            ProgressRecord.TIME -> rides.maxByOrNull { it.seconds }?.let { ride(k.label, hm(it.seconds), it) }
+            ProgressRecord.SPEED -> rides.filter { it.distanceM >= ProgressRecord.SPEED_MIN_M && it.movingSeconds > 0 }
+                .maxByOrNull { it.avgSpeedKmh }?.let { ride(k.label, Units.speed1(it.avgSpeedKmh), it) }
+            ProgressRecord.CLIMB -> rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { ride(k.label, Units.height0(it.climbM), it) }
+            ProgressRecord.CADENCE -> rides.filter { it.seconds >= ProgressRecord.CADENCE_MIN_S && it.cadAvg != null }
+                .maxByOrNull { it.cadAvg!! }?.let { ride(k.label, "${it.cadAvg} rpm", it) }
+            ProgressRecord.ZONE -> rides.maxByOrNull { it.hrIn }?.takeIf { it.hrIn > 0 }?.let { ride(k.label, hm(it.hrIn), it) }
+            ProgressRecord.WEEK -> rides.groupBy { weekOf(dateOf(it.startMs)) }.maxByOrNull { (_, rs) -> rs.sumOf { it.distanceM } }?.let { (w, rs) ->
+                val title = "Week of ${w.format(rdf)}"
+                record(k.label, Units.dist1(rs.sumOf { it.distanceM }), title, "Opens its numbers.") { periodDetails(title, rs) }
+            }
+            ProgressRecord.MONTH -> rides.groupBy { dateOf(it.startMs).withDayOfMonth(1) }.maxByOrNull { (_, rs) -> rs.sumOf { it.distanceM } }?.let { (m, rs) ->
+                val title = m.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+                record(k.label, Units.dist1(rs.sumOf { it.distanceM }), title, "Opens its numbers.") { periodDetails(title, rs) }
+            }
+            ProgressRecord.STREAK -> ProgressRecord.longestStreak(rides.map { weekOf(dateOf(it.startMs)) }.toSet())?.let { (first, last) ->
+                val weeks = (java.time.temporal.ChronoUnit.WEEKS.between(first, last) + 1).toInt()
+                val ongoing = !last.isBefore(weekStart.minusWeeks(1))   // this week or last: it can still grow
+                val dates = if (ongoing) "since ${first.format(rdf)}" else "${first.format(rdf)} to ${last.plusDays(6).format(rdf)}"
+                val inStreak = rides.filter { weekOf(dateOf(it.startMs)).let { w -> !w.isBefore(first) && !w.isAfter(last) } }
+                val length = "$weeks week" + (if (weeks == 1) "" else "s")
+                record(k.label, length, dates, "Opens its numbers.") { periodDetails("Streak: $length, $dates", inStreak) }
+            }
+        }
+        if (rec.childCount == before) rec.addView(Ui.text(this, if (chosen.isEmpty()) "No records chosen." else "No records yet.",
+            14f, Ui.QUIET).apply { setPadding(0, (10 * dp).toInt(), 0, 0) })
         body.addView(rec, Ui.cardParams(this, 4))
 
         // Chart by week, month or year: bar = total, dot = longest ride; under each bar the heart rate zone and cadence
@@ -566,6 +596,18 @@ class HistoryActivity : Activity() {
         body.addView(View(this), LinearLayout.LayoutParams(1, (24 * dp).toInt()))
     }
 
+    /** Which records Progress shows. */
+    private fun chooseRecords() {
+        val all = ProgressRecord.values()
+        val on = RecordStore.chosen(this)
+        val checked = BooleanArray(all.size) { all[it] in on }
+        android.app.AlertDialog.Builder(this).setTitle("Records to show")
+            .setMultiChoiceItems(all.map { it.label + it.shownNote }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton("Save") { _, _ -> RecordStore.set(this, all.filterIndexed { i, _ -> checked[i] }); render(allRides) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     /** A period's exact numbers, when its bar is tapped. */
     private fun periodDetails(label: String, rs: List<RideStats>) {
         if (rs.isEmpty()) return
@@ -593,8 +635,53 @@ class HistoryActivity : Activity() {
         "A rough guide, not medical or coaching advice. Ease off if rides feel too hard.\n\n" +
         "Chart: bar = total distance in the period, dot = its longest single ride; tap a bar for its exact numbers. Under each bar, the time " +
         "in your heart rate zone (blue below, white in, amber above) and the average cadence.\n\n" +
+        "Records: choose which to show. Fastest average speed counts rides of 10 km (6.2 mi) or more, highest average " +
+        "cadence rides of 30 minutes or more. A streak is weeks in a row with at least one ride. Tap a record to open " +
+        "its ride, or its week's, month's or streak's numbers.\n\n" +
         "Ride cards: the bar shows the ride's time below (blue), in (white) and above (amber) your heart rate zone, " +
         "with the share in the zone beside it. The last line has the ride's averages."
+}
+
+/** The records Progress can show, in the order shown; the first four are on until changed. */
+enum class ProgressRecord(val label: String, private val note: String = "") {
+    LONGEST("Longest ride"), TIME("Longest time"), SPEED("Fastest average speed", " (10 km or more)"), CLIMB("Most climb"),
+    CADENCE("Highest average cadence", " (30 min or more)"), ZONE("Most time in heart rate zone"),
+    WEEK("Biggest week"), MONTH("Biggest month"), STREAK("Longest streak", " (weeks in a row)");
+
+    /** What the chooser says about the record, in the chosen units. */
+    val shownNote get() = if (this == SPEED && Units.miles) " (6.2 mi or more)" else note
+
+    companion object {
+        const val SPEED_MIN_M = 10_000.0
+        const val CADENCE_MIN_S = 30 * 60L
+        val DEFAULT = listOf(LONGEST, TIME, SPEED, CLIMB)
+
+        /** First and last week (Mondays) of the longest run of weeks in a row with rides; the latest on a tie. */
+        fun longestStreak(weeks: Set<LocalDate>): Pair<LocalDate, LocalDate>? {
+            var best: Pair<LocalDate, LocalDate>? = null
+            var bestLen = 0L
+            for (w in weeks.sorted()) {
+                if (w.minusWeeks(1) in weeks) continue        // not the start of a run
+                var end = w
+                while (end.plusWeeks(1) in weeks) end = end.plusWeeks(1)
+                val len = java.time.temporal.ChronoUnit.WEEKS.between(w, end) + 1
+                if (len >= bestLen) { bestLen = len; best = w to end }
+            }
+            return best
+        }
+    }
+}
+
+/** The chosen records, kept with the display settings (and so in backups). */
+object RecordStore {
+    private const val KEY = "records"
+    fun chosen(ctx: Context): List<ProgressRecord> {
+        val s = ctx.getSharedPreferences("display", 0).getString(KEY, null) ?: return ProgressRecord.DEFAULT
+        val names = s.split(',').filter { it.isNotEmpty() }.toSet()
+        return ProgressRecord.values().filter { it.name in names }
+    }
+    fun set(ctx: Context, list: List<ProgressRecord>) =
+        ctx.getSharedPreferences("display", 0).edit().putString(KEY, list.joinToString(",") { it.name }).apply()
 }
 
 /** Shared by the import picker in HistoryActivity. */
