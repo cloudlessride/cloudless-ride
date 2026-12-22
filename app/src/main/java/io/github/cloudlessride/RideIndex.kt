@@ -20,7 +20,8 @@ import java.io.File
  *
  * The rule: each ride file is read once, and again only if its size or date changes (or the insight engine
  * or zones change). A file that can't be read is remembered and not tried again until it changes. When a
- * ride's file is gone, its row stays, as Progress always kept a deleted ride's figures.
+ * ride's file is gone, its row stays, as Progress always kept a deleted ride's figures; its insight numbers
+ * stop counting, so deleting a bad ride's file takes it out of the baseline.
  */
 object RideIndex {
     private const val DB = "rides.db"
@@ -66,8 +67,12 @@ object RideIndex {
     // ---- Moving over from the old files (once) --------------------------------------------------------
 
     /** history.csv into the table (kept as history.csv.old for one version); the old insight cache goes. */
+    @Volatile private var migrated = false
+
     @Synchronized
     fun migrate(ctx: Context) {
+        if (migrated) return
+        migrated = true
         val old = File(ctx.filesDir, "history.csv")
         File(ctx.filesDir, "insights_cache.json").delete()
         if (!old.exists()) return
@@ -121,10 +126,11 @@ object RideIndex {
 
     // ---- Insight numbers ------------------------------------------------------------------------------
 
-    /** Insight numbers (JSON) worked out with [key], by ride name. */
+    /** Insight numbers (JSON) worked out with [key], by ride name. Only rides whose file is still there: deleting
+     *  a bad ride's file takes it out of the baseline (Progress keeps its figures). */
     fun features(ctx: Context, key: String): Map<String, String> {
         val out = HashMap<String, String>()
-        db(ctx).rawQuery("SELECT name, features FROM rides WHERE features IS NOT NULL AND features_key = ?", arrayOf(key)).use { c ->
+        db(ctx).rawQuery("SELECT name, features FROM rides WHERE present = 1 AND features IS NOT NULL AND features_key = ?", arrayOf(key)).use { c ->
             while (c.moveToNext()) out[c.getString(0)] = c.getString(1)
         }
         return out
@@ -193,8 +199,8 @@ object RideIndex {
                 if (features != null) { put("features", RideInsights.featuresJson(features)); put("features_key", key) }
                 else { putNull("features"); putNull("features_key") }
             }
-            if (rows.containsKey(f.name)) db.update("rides", v, "name = ?", arrayOf(f.name))
-            else db.insert("rides", null, v)
+            // Update first: a ride saved after Stop during this scan already has a row (not in the snapshot)
+            if (db.update("rides", v, "name = ?", arrayOf(f.name)) == 0) db.insert("rides", null, v)
             if (!hadSummary && summary != null && summary.seconds >= 60) added++
         }
         // Files that are gone: the ride keeps its figures; rows that were never a ride go.
