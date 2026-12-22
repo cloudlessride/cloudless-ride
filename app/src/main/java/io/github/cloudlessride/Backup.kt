@@ -34,6 +34,8 @@ object Backup {
     private const val OLD_MANIFEST = "open-bike-ride-backup.json"
     private const val OLD_FORMAT = "open-bike-ride-backup"
     private const val RIDES = "rides/"
+    /** Each ride's goals tally (met of total): not in the ride files, so it travels with the backup. */
+    private const val GOALS = "goals-results.json"
     private const val SETTINGS = "settings/"
     /** Setting groups that a backup may hold, and that a restore may write. */
     val SETTING_GROUPS = listOf("bikes", "rider", "plan", "display", "goals")
@@ -85,7 +87,12 @@ object Backup {
                         .put("format", FORMAT).put("version", 1)
                         .put("app", AppInfo.version(ctx)).put("created", Instant.now().toString())
                         .put("rides", rides.size).put("settings", settings).put("sensors", sensors)
+                    val goals = JSONObject()
+                    HistoryStore.load(ctx).filter { it.goalsTotal > 0 }
+                        .forEach { goals.put(it.name, org.json.JSONArray().put(it.goalsMet).put(it.goalsTotal)) }
+                    manifest.put("goals", goals.length())
                     zip.putNextEntry(ZipEntry(MANIFEST)); zip.write(manifest.toString(1).toByteArray()); zip.closeEntry()
+                    zip.putNextEntry(ZipEntry(GOALS)); zip.write(JSONObject().put("rides", goals).toString().toByteArray()); zip.closeEntry()
                     for ((name, rideUri) in rides) {
                         ctx.contentResolver.openInputStream(rideUri)?.use { input ->
                             zip.putNextEntry(ZipEntry("$RIDES$name.csv")); input.copyTo(zip); zip.closeEntry()
@@ -102,6 +109,18 @@ object Backup {
             ctx.contentResolver.delete(uri, null, null); throw e
         }
         return Saved(uri, nameOf(ctx, uri, fileName), rides.size)
+    }
+
+    /** The insights test feedback log, copied to Downloads. It holds no locations or sensor addresses. */
+    fun exportInsightsLog(ctx: Context): Saved {
+        val fileName = "cloudless-ride-insights-log-${today()}.csv"
+        val uri = newDownload(ctx, fileName, "text/csv") ?: throw IllegalStateException("can't create file")
+        try {
+            ctx.contentResolver.openOutputStream(uri)!!.use { o -> RideInsights.logFile(ctx).inputStream().use { it.copyTo(o) } }
+        } catch (e: Exception) {
+            ctx.contentResolver.delete(uri, null, null); throw e
+        }
+        return Saved(uri, nameOf(ctx, uri, fileName), 0)
     }
 
     /** One row per ride, for a spreadsheet or another app. No locations, no sensor addresses. */
@@ -172,7 +191,19 @@ object Backup {
 
     // --- Reading a backup (for the import) ---
 
-    class Contents(val isBackup: Boolean, val settings: Map<String, String>)
+    class Contents(val isBackup: Boolean, val settings: Map<String, String>, val goals: Map<String, Pair<Int, Int>> = emptyMap())
+
+    /** A backup's goals tallies by ride name; bad entries are skipped. */
+    private fun parseGoals(json: String): Map<String, Pair<Int, Int>> {
+        val out = HashMap<String, Pair<Int, Int>>()
+        val rides = try { JSONObject(json).getJSONObject("rides") } catch (_: Exception) { return out }
+        for (name in rides.keys()) {
+            val a = rides.optJSONArray(name) ?: continue
+            val met = a.optInt(0, -1); val total = a.optInt(1, -1)
+            if (total in 1..50 && met in 0..total && rideName("$RIDES$name.csv") != null) out[name] = met to total
+        }
+        return out
+    }
 
     /** Ride name from an entry, or null if the entry isn't a plain ride file in rides/. */
     fun rideName(entry: String): String? {
@@ -189,6 +220,7 @@ object Backup {
     fun read(input: InputStream, onRide: (String, java.io.BufferedReader) -> Unit): Contents {
         var manifest = false
         val settings = mutableMapOf<String, String>()
+        var goalsJson: String? = null
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
                 val e = zip.nextEntry ?: break
@@ -201,6 +233,7 @@ object Backup {
                     rideName(e.name) != null -> try {
                         onRide(e.name, java.io.BufferedReader(java.io.InputStreamReader(LimitedStream(zip, MAX_ENTRY_BYTES))))
                     } catch (_: TooLarge) {}   // skip this ride, go on with the next entry
+                    e.name == GOALS -> try { goalsJson = readLimited(zip, 4 * 1024 * 1024) } catch (_: TooLarge) {}
                     e.name.startsWith(SETTINGS) && e.name.endsWith(".json") -> {
                         val g = e.name.removePrefix(SETTINGS).removeSuffix(".json")
                         if (g in SETTING_GROUPS || g == SENSORS) try { settings[g] = readLimited(zip, 1024 * 1024) } catch (_: TooLarge) {}
@@ -208,7 +241,8 @@ object Backup {
                 }
             }
         }
-        return Contents(manifest, if (manifest) settings else emptyMap())
+        return Contents(manifest, if (manifest) settings else emptyMap(),
+            if (manifest) goalsJson?.let { parseGoals(it) }.orEmpty() else emptyMap())
     }
 
     private fun readLimited(zip: ZipInputStream, max: Int): String {

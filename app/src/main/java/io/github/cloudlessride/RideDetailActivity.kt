@@ -50,7 +50,8 @@ class RideDetailActivity : Activity() {
         } ?: emptyList()
         val previous = history.filter { it.startMs < stats.startMs }.maxByOrNull { it.startMs }
         body.addView(SummaryBuilder.build(this, stats, read?.second, goals, null, previous,
-            Plan.summaryLine(this, history, System.currentTimeMillis()), null, insight))
+            Plan.summaryLine(this, history, System.currentTimeMillis()), null, insight,
+            insight?.let { r -> { choice: String, tag: String? -> Thread { RideInsights.logFeedback(this, r, choice, tag) }.start(); Unit } }))
         // Share this ride's file (CSV), for example with a coach, a spreadsheet or another app.
         fileUri(name)?.let { uri ->
             body.addView(android.widget.Button(this).apply {

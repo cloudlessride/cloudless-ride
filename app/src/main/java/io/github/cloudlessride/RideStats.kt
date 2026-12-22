@@ -149,6 +149,21 @@ object HistoryStore {
         return done to missing
     }
 
+    /** Goals tallies from a backup, for rides that have none here (a tally already here is never replaced).
+     *  Returns how many rides got theirs back. Runs off the main thread. */
+    fun restoreGoals(ctx: Context, goals: Map<String, Pair<Int, Int>>): Int {
+        if (goals.isEmpty()) return 0
+        val updated = ArrayList<Pair<String, String>>()
+        for (r in load(ctx)) {
+            if (r.goalsTotal > 0) continue
+            val (met, total) = goals[r.name] ?: continue
+            r.goalsMet = met; r.goalsTotal = total
+            updated.add(r.name to r.toLine())
+        }
+        RideIndex.putSummaries(ctx, updated)
+        return updated.size
+    }
+
     /** Summarise ride files that aren't known yet (each file is read once). Runs off the main thread. */
     fun backfill(ctx: Context): Int = RideIndex.sync(ctx)
 

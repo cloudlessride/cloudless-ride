@@ -152,4 +152,40 @@ class RideInsightsTest {
         // The same report follows a later change of units (the live summary's info sheet)
         assertTrue(metric.diagnosticsText.contains("mph"))
     }
+
+    // 0.30: lags out to 90 s (wrist heart rate can trail by a minute or more)
+    @Test fun findsALongWristLag() {
+        val rnd = Random(11)
+        val n = 3000
+        val noise = DoubleArray(n) { rnd.nextDouble(-1.0, 1.0) }
+        val speed = FloatArray(n) { i -> (20 + (maxOf(0, i - 4)..i).map { noise[it] }.average() * 5).toFloat() }
+        val hr = FloatArray(n) { i -> (100 + 2 * speed[maxOf(0, i - 75)] + rnd.nextDouble(-0.2, 0.2)).toFloat() }
+        val lag = RideInsights.estimateLagSeconds(speed, hr, IntArray(n))
+        assertNotNull(lag)
+        assertTrue("lag ${lag!!.first}", abs(lag.first - 75) <= 2)
+        assertTrue(90 in RideInsights.TAU_CANDIDATES_S && 60 in RideInsights.TAU_CANDIDATES_S)
+    }
+
+    // 0.30: rides without a bike can count for a named bike; named bikes never mix
+    @Test fun noBikeRidesCountForANamedBikeOnlyWhenOn() {
+        val imported = (0 until 12).map { ride(it, speedOf(it), climbOf(it), trueHr(speedOf(it), climbOf(it)), bike = "") }
+        val gravel = (0 until 12).map { ride(20 + it, speedOf(it), climbOf(it), trueHr(speedOf(it), climbOf(it)), bike = "Gravel") }
+        val cur = ride(50, 20.0, 10.0, 130.0, bike = "Road")
+        val off = RideInsights.interpret(cur, imported + gravel, zones, includeNoBike = false)
+        assertTrue(off.primarySuppressedReason!!.startsWith("cold_start (0/8)"))
+        val on = RideInsights.interpret(cur, imported + gravel, zones, includeNoBike = true)
+        assertEquals(12, on.trainingCount)
+        assertEquals(12, on.trainingNoBike)
+        assertTrue(on.diagnosticsText.contains("without a bike: 12"))
+    }
+
+    // 0.30: a feedback log line has the planned columns and nothing that could break them
+    @Test fun feedbackLineHasTheColumnsAndNoStrayCommas() {
+        val earlier = (0 until 20).map { ride(it, speedOf(it), climbOf(it), trueHr(speedOf(it), climbOf(it)) + if (it % 2 == 0) 1 else -1) }
+        val r = RideInsights.interpret(ride(50, 22.0, 12.0, trueHr(22.0, 12.0) + 10, bike = "Road, fast"), earlier, zones)
+        val line = RideInsights.feedbackLine(r, "Off", "Wind")
+        assertEquals(RideInsights.LOG_HEADER.split(',').size, line.split(',').size)
+        assertTrue(line.endsWith(",Off,Wind"))
+        assertTrue(line.contains(",Road  fast,") || line.contains(",Road fast,"))
+    }
 }

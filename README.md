@@ -25,7 +25,7 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 - Bike profiles with wheel size, and up to three sensors: heart rate, cadence and speed (two S3+ work together).
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
 - Visual ride summary and a Progress screen: totals for the week, month, year and all time, records, km per week, month or year, and an optional long-ride goal with a gentle build-up (your pace: +5%, +10% or +15% a week, with an easy week every 4th).
-- Ride insights (test, part 1): after each ride, one neutral line comparing your heart rate with your usual for that pace and climbing on that bike, worked out on the phone from your earlier rides. It can be turned off in About.
+- Ride insights (test): after each ride, one neutral line comparing your heart rate with your usual for that pace and climbing on that bike, worked out on the phone from your earlier rides. You can mark each one Accurate, Off or Unsure (kept in a local log you can export). It can be turned off in About.
 - Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/CloudlessRide.
 
 **Download**

@@ -110,7 +110,7 @@ object RideReader {
 object SummaryBuilder {
 
     /** "INSIGHT (TEST)": the headline, an optional detail line, and an info button with how it was worked out. */
-    private fun insightCard(ctx: Context, r: RideInsights.Report): View {
+    private fun insightCard(ctx: Context, r: RideInsights.Report, onFeedback: ((String, String?) -> Unit)?): View {
         val dp = ctx.resources.displayMetrics.density
         val card = Ui.card(ctx)
         card.addView(LinearLayout(ctx).apply {
@@ -130,6 +130,24 @@ object SummaryBuilder {
             isScreenReaderFocusable = true
             contentDescription = "Insight, test. " + r.headline + (r.detail?.let { " $it" } ?: "")
         })
+        // Test feedback: kept in a log on this phone, to judge how often the insights are right
+        if (onFeedback != null) {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, (6 * dp).toInt(), 0, 0) }
+            fun saved() { row.removeAllViews(); row.addView(Ui.text(ctx, "Saved locally \u2713", 13f, Ui.QUIET)) }
+            fun send(choice: String, tag: String?) { onFeedback(choice, tag); saved() }
+            fun askTag(choice: String) {
+                val tags = arrayOf("Wind", "Heat", "Tired", "Fresh", "Traffic", "Sensor glitch", "Skip")
+                android.app.AlertDialog.Builder(ctx).setTitle("$choice: anything that might explain it?")
+                    .setItems(tags) { _, i -> send(choice, tags[i].takeIf { it != "Skip" }) }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            if (RideInsights.feedbackGiven(r.rideName)) saved()
+            else row.addView(Ui.pillRow(ctx, listOf(
+                Ui.pill(ctx, "Accurate", null) { send("Accurate", null) },
+                Ui.pill(ctx, "Off", null) { askTag("Off") },
+                Ui.pill(ctx, "Unsure", null) { askTag("Unsure") })))
+            card.addView(row)
+        }
         return card
     }
 
@@ -137,7 +155,7 @@ object SummaryBuilder {
     fun build(
         ctx: Context, st: RideStats, series: RideSeries?, goalLines: List<Pair<Boolean, String>>,
         routeLine: String?, previous: RideStats?, planLine: String?, message: String?,
-        insight: RideInsights.Report? = null
+        insight: RideInsights.Report? = null, onInsightFeedback: ((String, String?) -> Unit)? = null
     ): LinearLayout {
         val dp = ctx.resources.displayMetrics.density
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -194,7 +212,7 @@ object SummaryBuilder {
             tile(String.format(Locale.US, "%.0f", Units.h(st.climbM)), "${Units.height} climbed")))
 
         // Ride insight (test): one line, worked out on this phone from earlier rides
-        insight?.takeIf { it.headline != null }?.let { root.addView(insightCard(ctx, it), Ui.cardParams(ctx, 4)) }
+        insight?.takeIf { it.headline != null }?.let { root.addView(insightCard(ctx, it, onInsightFeedback), Ui.cardParams(ctx, 4)) }
 
         val chartH = (84 * dp).toInt()
         fun chartLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, chartH).apply { topMargin = (8 * dp).toInt() }

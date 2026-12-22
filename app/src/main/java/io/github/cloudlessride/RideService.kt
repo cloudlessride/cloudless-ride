@@ -112,6 +112,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         calcs.clear(); cscAtBy.clear(); grade = GradeCalc()
         distanceM = 0.0; lastGrade = null
         hrBpm = null; hrAt = 0; gpsSpeedKmh = null; gpsAt = 0
+        RideState.hrAtMs = 0L; RideState.cscAtMs = 0L; RideState.spdAtMs = 0L
         lat = null; lon = null
         links.values.forEach { it.linked = false; it.base = "off"; it.linkedAt = 0 }
         gpsLogged = false
@@ -230,6 +231,9 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             RideState.hrStatus = live(SensorStore.HR, hrAt)
             RideState.cscStatus = live(SensorStore.CAD, cadAddr?.let { cscAtBy[it] } ?: 0L)
             RideState.spdStatus = live(SensorStore.SPD, spdAddr?.let { cscAtBy[it] } ?: 0L)
+            RideState.hrAtMs = hrAt
+            RideState.cscAtMs = cadAddr?.let { cscAtBy[it] } ?: 0L
+            RideState.spdAtMs = spdAddr?.let { cscAtBy[it] } ?: 0L
             RideState.spdPaired = spdAddr != null
 
             file?.line(buildString {

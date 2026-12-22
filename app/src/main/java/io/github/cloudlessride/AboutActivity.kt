@@ -100,6 +100,14 @@ class AboutActivity : Activity() {
         }, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         test.addView(Ui.text(this, "One line about each ride, worked out on this phone from your earlier rides with simple " +
             "statistics. No data leaves your phone.", 13f, Ui.QUIET).apply { setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt()) })
+        test.addView(android.widget.Switch(this).apply {
+            text = "Count rides without a bike for every bike"; textSize = 15f; setTextColor(Color.WHITE)
+            minimumHeight = (48 * dp).toInt()
+            isChecked = RideInsights.noBikeOn(this@AboutActivity)
+            setOnCheckedChangeListener { _, on -> RideInsights.setNoBikeOn(this@AboutActivity, on) }
+        }, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        test.addView(Ui.text(this, "Imported rides often have no bike. With this on, they help every bike learn its usual; " +
+            "named bikes never mix with each other.", 13f, Ui.QUIET).apply { setPadding(0, 0, 0, (6 * dp).toInt()) })
         test.addView(Ui.row(this, "View baseline status", "Per bike: rides used, the fitted baseline and its error") {
             inBackground("Reading your rides\u2026", { RideInsights.baselineStatus(this) }) { Ui.infoSheet(this, "Baseline status", it) }
         })
@@ -107,6 +115,19 @@ class AboutActivity : Activity() {
             inBackground("Rebuilding\u2026", { RideInsights.rebuildCache(this) }) { n ->
                 android.widget.Toast.makeText(this, "Rebuilt from $n rides.", android.widget.Toast.LENGTH_LONG).show()
             }
+        })
+        test.addView(Ui.row(this, "Export test feedback log", "To Downloads. No locations or sensor addresses in it", chevron = false) {
+            if (RideInsights.logFile(this).let { !it.exists() || it.length() == 0L }) {
+                android.widget.Toast.makeText(this, "No feedback saved yet.", android.widget.Toast.LENGTH_LONG).show()
+            } else inBackground("Saving\u2026", { Backup.exportInsightsLog(this) }) { saved ->
+                android.widget.Toast.makeText(this, "Saved to Downloads: ${saved.fileName}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        })
+        test.addView(Ui.row(this, "Clear test feedback log", null, chevron = false) {
+            android.app.AlertDialog.Builder(this).setTitle("Clear the feedback log?")
+                .setMessage("The Accurate, Off and Unsure answers saved on this phone are deleted. Rides and insights stay.")
+                .setPositiveButton("Clear") { _, _ -> RideInsights.clearLog(this) }
+                .setNegativeButton("Cancel", null).show()
         })
         body.addView(test, Ui.cardParams(this, 4))
         body.addView(android.view.View(this), LinearLayout.LayoutParams(1, (24 * dp).toInt()))

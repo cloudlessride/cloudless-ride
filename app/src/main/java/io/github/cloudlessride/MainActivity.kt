@@ -470,7 +470,8 @@ class MainActivity : Activity() {
         summaryContent.removeAllViews()
         summaryContent.addView(SummaryBuilder.build(this, st, RideState.series, RideState.goalLines,
             RideState.routeSummary, previous, Plan.summaryLine(this, history, System.currentTimeMillis()), RideState.message,
-            insight?.takeIf { insightFor == st.name && RideInsights.enabled(this) }))
+            insight?.takeIf { insightFor == st.name && RideInsights.enabled(this) },
+            insight?.let { r -> { choice: String, tag: String? -> Thread { RideInsights.logFeedback(this, r, choice, tag) }.start(); Unit } }))
         if (insightFor != st.name && RideInsights.enabled(this)) {
             insightFor = st.name; insight = null
             Thread {
@@ -641,11 +642,20 @@ class MainActivity : Activity() {
     /** The sensor pills' details, on tap: one line per sensor. */
     private fun sensorDetails() {
         val s = RideState
+        val riding0 = s.recording
+        val now = android.os.SystemClock.elapsedRealtime()
+        // How old each sensor's last reading is (real ages, nothing estimated); Bluetooth sensors only run during a ride
+        fun age(at: Long): String {
+            if (at == 0L) return "no reading yet"
+            val sec = (now - at) / 1000
+            return if (sec >= 120) "${sec / 60} min ago" else "$sec s ago"
+        }
+        fun ble(at: Long) = if (riding0) ", last reading ${age(at)}" else ""
         val lines = mutableListOf(
-            "Heart rate: ${s.hrStatus}" + (s.hrBattery?.let { ", battery $it%" } ?: ""),
-            "Cadence: ${s.cscStatus}" + (s.cscBattery?.let { ", battery $it%" } ?: ""))
-        if (pills.showSpd) lines.add("Speed: ${s.spdStatus}" + (s.spdBattery?.let { ", battery $it%" } ?: ""))
-        lines.add(pills.gpsLabel)
+            "Heart rate: ${s.hrStatus}" + (s.hrBattery?.let { ", battery $it%" } ?: "") + ble(s.hrAtMs),
+            "Cadence: ${s.cscStatus}" + (s.cscBattery?.let { ", battery $it%" } ?: "") + ble(s.cscAtMs))
+        if (pills.showSpd) lines.add("Speed: ${s.spdStatus}" + (s.spdBattery?.let { ", battery $it%" } ?: "") + ble(s.spdAtMs))
+        lines.add(pills.gpsLabel + ", last fix ${age(s.gpsFixAt)}")
         val riding = RideState.recording
         android.app.AlertDialog.Builder(this)
             .setTitle("Sensors")
