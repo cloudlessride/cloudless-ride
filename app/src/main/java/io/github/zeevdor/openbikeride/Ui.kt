@@ -200,7 +200,7 @@ object Ui {
         }
     }
 
-    enum class Icon { PROGRESS, ROUTE, RIDER, SENSORS, BIKES, DISPLAY, ABOUT }
+    enum class Icon { PROGRESS, ROUTE, RIDER, SENSORS, BIKES, DISPLAY, ABOUT, CLOSE }
 
     /** Small monochrome icons, drawn in a 24-unit box. */
     class IconView(ctx: Context, private val icon: Icon) : View(ctx) {
@@ -234,6 +234,7 @@ object Ui {
                     c.drawRoundRect(3f, 13f, 11f, 21f, 2f, 2f, s); c.drawRoundRect(13f, 13f, 21f, 21f, 2f, 2f, s)
                 }
                 Icon.ABOUT -> { c.drawCircle(12f, 12f, 9f, s); c.drawLine(12f, 11f, 12f, 17f, s); c.drawCircle(12f, 7.5f, 1.3f, f) }
+                Icon.CLOSE -> { c.drawArc(4f, 5f, 20f, 21f, -60f, 300f, false, s); c.drawLine(12f, 3f, 12f, 12f, s) }   // power symbol
             }
             c.restore()
         }

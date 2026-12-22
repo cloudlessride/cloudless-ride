@@ -102,8 +102,24 @@ class MainActivity : Activity() {
         Units.load(this)
         lowestRefreshRate()
         setContentView(buildUi())
+        if (savedInstanceState == null) holdSplash()
         val missing = missingPermissions()
         if (missing.isNotEmpty()) requestPermissions(missing, 1) else askHealthConnect()
+    }
+
+    /** On a cold start, keep the splash screen until its animation (0.6 s from the tap) has played.
+     *  Later starts (the app still in memory) show no splash and aren't held. */
+    private fun holdSplash() {
+        val until = android.os.Process.getStartRequestedUptimeMillis() + SPLASH_MS
+        if (android.os.SystemClock.uptimeMillis() >= until) return
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (android.os.SystemClock.uptimeMillis() < until) return false   // not yet: Android asks again next frame
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     /** Pick the slowest refresh rate at the current resolution (60 Hz on the Pixel 7). */
@@ -570,7 +586,8 @@ class MainActivity : Activity() {
             Triple("Sensors", Ui.Icon.SENSORS) { startActivity(Intent(this, SensorsActivity::class.java)) },
             Triple("Display", Ui.Icon.DISPLAY) { startActivity(Intent(this, DisplayActivity::class.java)) },
             Triple("About", Ui.Icon.ABOUT) { startActivity(Intent(this, AboutActivity::class.java)) }
-        )
+        ) + if (RideState.recording) emptyList<Triple<String, Ui.Icon, () -> Unit>>()   // never while a ride is recording
+            else listOf(Triple<String, Ui.Icon, () -> Unit>("Close app", Ui.Icon.CLOSE) { closeApp() })
         val pad = (16 * dp).toInt()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
         val dialog = android.app.AlertDialog.Builder(this)
@@ -580,6 +597,13 @@ class MainActivity : Activity() {
             list.addView(Ui.row(this, label, null, icon) { dialog.dismiss(); action() }, Ui.cardParams(this, if (i == 0) 0 else 8))
         }
         dialog.show()
+    }
+
+    /** Close the app: stop the (idle) service, leave the screen and drop it from recent apps. */
+    private fun closeApp() {
+        if (RideState.recording) return
+        stopService(Intent(this, RideService::class.java))
+        finishAndRemoveTask()
     }
 
     /** The sensor pills' details, on tap: one line per sensor. */
@@ -655,7 +679,7 @@ class MainActivity : Activity() {
             if (RideState.recording) ". It applies from the next ride." else ""))
     }
 
-    private companion object { const val PICK_ROUTE = 10 }
+    private companion object { const val PICK_ROUTE = 10; const val SPLASH_MS = 600L }
 
     private fun buildUi(): LinearLayout {
         debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)

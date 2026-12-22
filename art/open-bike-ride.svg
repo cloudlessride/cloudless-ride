@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  
+  <rect id="background" width="1000" height="1000" fill="#000000" />
+
+  
+  <path id="road" d="M 144 826 C 350 810, 610 692, 855 676" fill="none" stroke="#89B4FA" stroke-width="29" stroke-linecap="round" />
+
+  
+  <g id="wheels" fill="none" stroke="#FFFFFF" stroke-width="39">
+    <circle id="rear-wheel" cx="312" cy="654" r="105" />
+    <circle id="front-wheel" cx="685" cy="559" r="105" />
+  </g>
+
+  
+  <g id="bike-frame" fill="none" stroke="#89B4FA" stroke-width="32" stroke-linejoin="round">
+    <line id="seatstay" x1="312" y1="654" x2="386" y2="498" stroke-linecap="butt" />
+    <polyline id="main-frame" points="312,654 474,625 585,421" stroke-linecap="round" />
+    <polygon id="top-tube" points="572,405 584,435 500,466 480,439" fill="#89B4FA" stroke="none" />
+    <line id="front-fork" x1="552" y1="376" x2="685" y2="559" stroke-linecap="round" />
+  </g>
+
+  
+  <g id="rider" fill="#89B4FA" stroke="#89B4FA" stroke-linecap="round" stroke-linejoin="round">
+    <circle id="head" cx="502" cy="250" r="44" stroke="none" />
+    <line id="torso" x1="356" y1="412" x2="431" y2="326" stroke-width="85" />
+    <polyline id="arm" points="447,309 502,372 581,365" fill="none" stroke-width="39" />
+    <polyline id="leg" points="348,428 458,476 472,614" fill="none" stroke-width="48" />
+  </g>
+</svg>

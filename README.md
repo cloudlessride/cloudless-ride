@@ -8,6 +8,8 @@ Zeev
 
 ## Open Bike Ride
 
+<p align="center"><img src="docs/icon.png" width="160" alt="Open Bike Ride icon: a rider climbing a slope"></p>
+
 A personal, open-source (GPL-3.0) Android bike-ride app, built for fun-first riding with steady improvement. It uses only open Bluetooth standards, so it works with any standard heart rate and speed/cadence sensor, not one vendor's. It works offline and keeps your data on your phone.
 
 Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a Magene S3+ (cadence). It started as "RideCadence" (versions up to 0.14, see old-versions/).
@@ -92,6 +94,10 @@ keyPassword=...
 ```
 
 Keep the .jks file and its passwords backed up somewhere safe. Without the key, a new version can't install over the old one.
+
+## Graphics
+
+One drawing, `art/open-bike-ride.svg`, is the source of every picture: the launcher icon (colour and themed), the splash screen animation and `docs/icon.png`. After changing it, run `python3 tools/make_graphics.py` (needs Python 3, and rsvg-convert for the PNG); `--preview splash.gif` also draws the splash animation as the app plays it.
 
 ## Changes
 
