@@ -108,7 +108,8 @@ object Ui {
     }
 
     /** A card row you tap: optional small icon, label, optional second line, and ›. */
-    fun row(ctx: Context, label: String, sub: String? = null, icon: Icon? = null, onClick: () -> Unit): View {
+    /** A tappable card row; the chevron (›) only when it opens another screen or list. */
+    fun row(ctx: Context, label: String, sub: String? = null, icon: Icon? = null, chevron: Boolean = true, onClick: () -> Unit): View {
         val d = dp(ctx)
         return LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -125,7 +126,7 @@ object Ui {
                 addView(text(ctx, label, 16f, bold = true))
                 if (sub != null) addView(text(ctx, sub, 13f, QUIET))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(text(ctx, "\u203A", 22f, QUIET))
+            if (chevron) addView(text(ctx, "\u203A", 22f, QUIET))
         }
     }
 
