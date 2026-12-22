@@ -678,7 +678,10 @@ class MainActivity : Activity() {
             if (RideState.recording) ". It applies from the next ride." else ""))
     }
 
-    private companion object { const val PICK_ROUTE = 10; const val SPLASH_MS = 600L   // the splash animation's length }
+    private companion object {
+        const val PICK_ROUTE = 10
+        const val SPLASH_MS = 600L   // the splash animation's length
+    }
 
     private fun buildUi(): LinearLayout {
         debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)
