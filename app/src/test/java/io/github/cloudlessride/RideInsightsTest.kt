@@ -141,12 +141,15 @@ class RideInsightsTest {
         val cur = ride(50, 22.0, 12.0, trueHr(22.0, 12.0) + 10)
         Units.use(miles = false, feet = false)
         val metric = RideInsights.interpret(cur, earlier, zones)
+        val metricText = metric.diagnosticsText
         Units.use(miles = true, feet = true)
         val imperial = RideInsights.interpret(cur, earlier, zones)
         assertEquals(metric.expectedHr!!, imperial.expectedHr!!, 1e-9)
         assertEquals(metric.deltaBpm!!, imperial.deltaBpm!!, 1e-9)
         assertEquals(metric.model!!.w1Speed, imperial.model!!.w1Speed, 1e-12)
-        assertTrue(metric.diagnosticsText.contains("km/h") && metric.diagnosticsText.contains("m/km"))
+        assertTrue(metricText.contains("km/h") && metricText.contains("m/km"))
         assertTrue(imperial.diagnosticsText.contains("mph") && imperial.diagnosticsText.contains("ft/mi"))
+        // The same report follows a later change of units (the live summary's info sheet)
+        assertTrue(metric.diagnosticsText.contains("mph"))
     }
 }
