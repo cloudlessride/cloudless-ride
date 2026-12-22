@@ -111,6 +111,8 @@ class MainActivity : Activity() {
      *  until its animation has played, then fade it out. The app draws underneath meanwhile. */
     private fun holdSplash() {
         splashScreen.setOnExitAnimationListener { view ->
+            // Animations turned off in Android's settings: nothing to wait for
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) { view.remove(); return@setOnExitAnimationListener }
             val start = view.iconAnimationStart
             val length = view.iconAnimationDuration
             val left = if (start != null && length != null)
@@ -587,21 +589,22 @@ class MainActivity : Activity() {
             Triple("About", Ui.Icon.ABOUT) { startActivity(Intent(this, AboutActivity::class.java)) }
         ) + if (RideState.recording) emptyList<Triple<String, Ui.Icon, () -> Unit>>()   // never while a ride is recording
             else listOf(Triple<String, Ui.Icon, () -> Unit>("Close app", Ui.Icon.CLOSE) { closeApp() })
+        val notScreens = setOf("Close app")   // rows that act here rather than open a screen: no ›
         val pad = (16 * dp).toInt()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
         val dialog = android.app.AlertDialog.Builder(this)
             .setView(android.widget.ScrollView(this).apply { addView(list) })
             .create()
         items.forEachIndexed { i, (label, icon, action) ->
-            list.addView(Ui.row(this, label, null, icon) { dialog.dismiss(); action() }, Ui.cardParams(this, if (i == 0) 0 else 8))
+            list.addView(Ui.row(this, label, null, icon, chevron = label !in notScreens) { dialog.dismiss(); action() }, Ui.cardParams(this, if (i == 0) 0 else 8))
         }
         dialog.show()
     }
 
-    /** Close the app: stop the (idle) service, leave the screen and drop it from recent apps. */
+    /** Close the app: leave the screen and drop it from recent apps. The ride service isn't stopped:
+     *  it runs only during a ride and while it sends cadence to Health Connect afterwards, then stops itself. */
     private fun closeApp() {
         if (RideState.recording) return
-        stopService(Intent(this, RideService::class.java))
         finishAndRemoveTask()
     }
 
@@ -680,7 +683,9 @@ class MainActivity : Activity() {
 
     private companion object {
         const val PICK_ROUTE = 10
-        const val SPLASH_MS = 600L   // the splash animation's length
+        // The splash animation's length: the same 0.6 s as DUR in tools/make_graphics.py and
+        // windowSplashScreenAnimationDuration in themes.xml (after it, splash_icon only repeats pedalling)
+        const val SPLASH_MS = 600L
     }
 
     private fun buildUi(): LinearLayout {

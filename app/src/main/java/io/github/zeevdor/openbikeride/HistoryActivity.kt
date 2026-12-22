@@ -478,7 +478,8 @@ class HistoryActivity : Activity() {
             ProgressRecord.SPEED -> rides.filter { it.distanceM >= ProgressRecord.SPEED_MIN_M && it.movingSeconds > 0 }
                 .maxByOrNull { it.avgSpeedKmh }?.let { ride(k.label, Units.speed1(it.avgSpeedKmh), it) }
             ProgressRecord.CLIMB -> rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { ride(k.label, Units.height0(it.climbM), it) }
-            ProgressRecord.CADENCE -> rides.filter { it.seconds >= ProgressRecord.CADENCE_MIN_S && it.cadAvg != null }
+            // 30 minutes of riding, and at least 10 of them with cadence (a sensor that dropped out early can't set it)
+            ProgressRecord.CADENCE -> rides.filter { it.seconds >= ProgressRecord.CADENCE_MIN_S && it.cadCount >= ProgressRecord.CADENCE_DATA_S }
                 .maxByOrNull { it.cadAvg!! }?.let { ride(k.label, "${it.cadAvg} rpm", it) }
             ProgressRecord.ZONE -> rides.maxByOrNull { it.hrIn }?.takeIf { it.hrIn > 0 }?.let { ride(k.label, hm(it.hrIn), it) }
             ProgressRecord.WEEK -> rides.groupBy { weekOf(dateOf(it.startMs)) }.maxByOrNull { (_, rs) -> rs.sumOf { it.distanceM } }?.let { (w, rs) ->
@@ -636,7 +637,7 @@ class HistoryActivity : Activity() {
         "Chart: bar = total distance in the period, dot = its longest single ride; tap a bar for its exact numbers. Under each bar, the time " +
         "in your heart rate zone (blue below, white in, amber above) and the average cadence.\n\n" +
         "Records: choose which to show. Fastest average speed counts rides of 10 km (6.2 mi) or more, highest average " +
-        "cadence rides of 30 minutes or more. A streak is weeks in a row with at least one ride. Tap a record to open " +
+        "cadence rides of 30 minutes or more with at least 10 minutes of cadence. A streak is weeks in a row with at least one ride. Tap a record to open " +
         "its ride, or its week's, month's or streak's numbers.\n\n" +
         "Ride cards: the bar shows the ride's time below (blue), in (white) and above (amber) your heart rate zone, " +
         "with the share in the zone beside it. The last line has the ride's averages."
@@ -654,6 +655,7 @@ enum class ProgressRecord(val label: String, private val note: String = "") {
     companion object {
         const val SPEED_MIN_M = 10_000.0
         const val CADENCE_MIN_S = 30 * 60L
+        const val CADENCE_DATA_S = 10 * 60L
         val DEFAULT = listOf(LONGEST, TIME, SPEED, CLIMB)
 
         /** First and last week (Mondays) of the longest run of weeks in a row with rides; the latest on a tie. */
