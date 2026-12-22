@@ -21,7 +21,7 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 - Live ride screen: heart rate, cadence, speed, climb with elevation, time, distance, with zone colours, trend arrows and sensor status.
 - Goals per ride (distance, moving time, out and back, time in heart rate zone, time at a cadence, climbing), saved sets.
 - Units: km or miles, metres or feet (set separately; data is stored metric).
-- Rider settings: your own heart rate and cadence zones, with a suggestion from age and resting heart rate.
+- Rider settings: your own heart rate and cadence zones, with a suggestion from age and resting heart rate. Optionally (off until you turn it on) it reads your resting heart rate from Health Connect, written by Fit or Google Health, to keep the zone current and to note a high morning reading before a ride.
 - Bike profiles with wheel size, and up to three sensors: heart rate, cadence and speed (two S3+ work together).
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
 - Visual ride summary and a Progress screen: totals for the week, month, year and all time, records, km per week, month or year, and an optional long-ride goal with a gentle build-up (your pace: +5%, +10% or +15% a week, with an easy week every 4th).
@@ -80,7 +80,7 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 ### Notes
 
 - If the Fitbit Air never connects, its live sharing may not work with this app while Google Health is also using it. A Bluetooth chest strap is the fallback, the app reads it with no changes.
-- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Cloudless Ride (exercise).
+- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Security & privacy > Privacy controls > Health Connect > App permissions > Cloudless Ride (exercise). Resting heart rate is asked for only when you turn it on in Rider settings.
 - Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. The Sensors screen (hidden during a ride) shows each sensor's battery and when it last connected, and finds and pairs new ones. Pair at home, not at a group ride.
 - Speed sensor (optional): a second S3+ in speed mode on the wheel hub. Pair it on the Sensors screen: its first data tells the app whether it is in cadence or speed mode. With it, speed and distance come from the wheel, with GPS taking over if the wheel sensor goes quiet. Without it, GPS gives speed.
 - Bikes: tap the bike button next to Start to choose the bike, or "Edit bikes" for name, type and wheel size. The wheel size is for the wheel with the speed sensor (front or rear hub, chosen per bike): pick its tyre or type the circumference in mm. Each ride records its bike, and Progress can show one bike's rides. After a ride with a speed sensor and good GPS (3 km or more), the summary checks the wheel size and offers a correction.
