@@ -2,6 +2,16 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.25: km or miles, metres or feet
+
+- Display screen: two unit settings, set separately. Distance and speed: km and km/h, or miles and mph. Heights: metres or feet (climb, elevation, GPS accuracy). Both start metric.
+- Everything shown follows them: ride screen tiles and labels (MPH, MI, CLIMBED FT…), goals (set and shown in your units), the long-ride goal (choices of 10 to 125 miles), the ride summary and its charts and map scale, Progress, routes and the off-route banner.
+- Only the screen changes: ride files, history, backups, exports and Health Connect stay metric, so switching never changes your data. Wheel size stays in mm (a measured roll-out length); tyre names stay as the tyre industry writes them.
+
+## Version 0.24.1: chart numbers on tap
+
+- Progress chart: tap a bar for that period's exact numbers (total, rides, longest ride, time, climb, heart rate below/in/above zone, average cadence). A key under the chart: "● longest single ride · tap a bar for its numbers".
+
 ## Version 0.24: calmer screens, Progress as cards
 
 - Progress is cards like the ride screen: the long-ride goal in one card with a bar (0 to goal, your recent longest, this week's target), totals as four cards (week, month, year, all time), records in one card, each ride as a card with a heart rate zone bar. No monospace tables, so larger phone font sizes no longer break it.

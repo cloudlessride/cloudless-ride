@@ -31,6 +31,7 @@ class HistoryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Zones.load(this)
+        Units.load(this)
         body = Ui.screen(this, "Progress") { progressInfo() }
         text("Reading rides...", 15f)
         // Older ride files are summarised once, off the main thread.
@@ -49,10 +50,10 @@ class HistoryActivity : Activity() {
     /** Long-ride goal: Off or a distance. */
     private fun chooseGoal() {
         val s = Plan.settings(this)
-        val options = listOf<Int?>(null) + Plan.GOAL_CHOICES
+        val options = listOf<Int?>(null) + Plan.goalChoicesKm()
         android.app.AlertDialog.Builder(this)
             .setTitle("Long-ride goal")
-            .setItems(options.map { it?.let { km -> "$km km" + if (km == s.goalKm) "  \u2713" else "" }
+            .setItems(options.map { it?.let { km -> Units.kmText(km) + if (km == s.goalKm) "  \u2713" else "" }
                 ?: ("Off: just record rides" + if (s.goalKm == null) "  \u2713" else "") }.toTypedArray()) { _, i ->
                 Plan.save(this, s.copy(goalKm = options[i])); render(allRides)
             }
@@ -374,7 +375,7 @@ class HistoryActivity : Activity() {
         body.addView(Ui.section(this, "Long-ride goal"))
         val goalCard = Ui.card(this)
         body.addView(goalCard, Ui.cardParams(this, 4))
-        val goalPills = mutableListOf<View>(Ui.pill(this, goal?.let { "$it km" } ?: "Off") { chooseGoal() })
+        val goalPills = mutableListOf<View>(Ui.pill(this, goal?.let { Units.kmText(it) } ?: "Off") { chooseGoal() })
         if (goal != null) goalPills.add(Ui.pill(this, settings.pace.label.removeSuffix(" a week")) { choosePace() })
         goalCard.addView(Ui.pillRow(this, goalPills))
         if (goal == null) {
@@ -386,13 +387,13 @@ class HistoryActivity : Activity() {
             val weeks = Plan.weeksToGoal(everyRide, now, settings)!!
             val headline = when {
                 next.reached -> "Goal distance reached"
-                next.easyWeek -> "This week: ${next.km} km, easy week"
-                else -> "This week: ${next.km} km"
+                next.easyWeek -> "This week: ${Units.kmText(next.km)}, easy week"
+                else -> "This week: ${Units.kmText(next.km)}"
             }
             goalCard.addView(Ui.text(this, headline, 20f, bold = true).apply { setPadding(0, (12 * dp).toInt(), 0, (8 * dp).toInt()) })
             goalCard.addView(GoalBar(this, goal, longestRecent, next.km),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (14 * dp).toInt()))
-            goalCard.addView(Ui.text(this, String.format(Locale.US, "Longest, last 2 weeks: %.1f km%s", longestRecent,
+            goalCard.addView(Ui.text(this, String.format(Locale.US, "Longest, last 2 weeks: %s%s", Units.distKm1(longestRecent),
                 if (bikeFilter != null) " (all bikes)" else "") + if (weeks > 0) "   \u00B7   about $weeks weeks to go" else "",
                 13f, Ui.QUIET).apply { setPadding(0, (8 * dp).toInt(), 0, 0) })
         }
@@ -411,14 +412,14 @@ class HistoryActivity : Activity() {
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         fun hm(s: Long) = String.format(Locale.US, "%d:%02d h", s / 3600, (s / 60) % 60)   // hours:minutes
         fun totalCard(label: String, rs: List<RideStats>): View = Ui.card(this).apply {
-            val km = rs.sumOf { it.distanceM } / 1000
+            val distM = rs.sumOf { it.distanceM }
             val climb = rs.sumOf { it.climbM }
             addView(Ui.text(context, label, 12f, Ui.QUIET, bold = true))
-            addView(Ui.text(context, String.format(Locale.US, "%.1f km", km), 24f, bold = true))
-            addView(Ui.text(context, String.format(Locale.US, "%d ride%s \u00B7 %s \u00B7 %.0f m", rs.size,
-                if (rs.size == 1) "" else "s", hm(rs.sumOf { it.seconds }), climb), 13f, Ui.SOFT))
-            contentDescription = String.format(Locale.US, "%s: %.1f kilometres, %d %s, %s, %.0f metres climbed",
-                label, km, rs.size, if (rs.size == 1) "ride" else "rides", hm(rs.sumOf { it.seconds }), climb)
+            addView(Ui.text(context, Units.dist1(distM), 24f, bold = true))
+            addView(Ui.text(context, String.format(Locale.US, "%d ride%s \u00B7 %s \u00B7 %s", rs.size,
+                if (rs.size == 1) "" else "s", hm(rs.sumOf { it.seconds }), Units.height0(climb)), 13f, Ui.SOFT))
+            contentDescription = String.format(Locale.US, "%s: %s, %d %s, %s, %s climbed",
+                label, Units.dist1(distM), rs.size, if (rs.size == 1) "ride" else "rides", hm(rs.sumOf { it.seconds }), Units.height0(climb))
             isScreenReaderFocusable = true   // read as one unit
         }
         body.addView(Ui.section(this, "Totals"))
@@ -456,8 +457,8 @@ class HistoryActivity : Activity() {
                 isScreenReaderFocusable = true
             })
         }
-        rides.maxByOrNull { it.distanceM }?.let { record("Longest ride", String.format(Locale.US, "%.1f km", it.distanceM / 1000), on(it)) }
-        rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { record("Most climb", String.format(Locale.US, "%.0f m", it.climbM), on(it)) }
+        rides.maxByOrNull { it.distanceM }?.let { record("Longest ride", Units.dist1(it.distanceM), on(it)) }
+        rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { record("Most climb", Units.height0(it.climbM), on(it)) }
         rides.maxByOrNull { it.seconds }?.let { record("Longest time", hm(it.seconds), on(it)) }
         body.addView(rec, Ui.cardParams(this, 4))
 
@@ -488,17 +489,19 @@ class HistoryActivity : Activity() {
         val bars = periods.map { key ->
             val rs = byPeriod[key].orEmpty()
             val cadCount = rs.sumOf { it.cadCount }
-            WeekBar(key.format(labelFmt), rs.sumOf { it.distanceM } / 1000, rs.maxOfOrNull { it.distanceM / 1000 } ?: 0.0,
+            WeekBar(key.format(labelFmt), Units.d(rs.sumOf { it.distanceM }), rs.maxOfOrNull { Units.d(it.distanceM) } ?: 0.0,
                 rs.sumOf { it.hrBelow }, rs.sumOf { it.hrIn }, rs.sumOf { it.hrAbove },
                 if (cadCount > 0) (rs.sumOf { it.cadSum } / cadCount).toInt() else null)
         }
-        body.addView(Ui.section(this, "Km per ${period.unit}"))
+        body.addView(Ui.section(this, "${Units.dist} per ${period.unit}"))
         body.addView(Ui.pillRow(this, Period.values().map { p ->
             Ui.pill(this, p.title, null, selected = p == period) { if (p != period) { period = p; render(everyRide) } }
         }))
         val chartCard = Ui.card(this)
-        chartCard.addView(WeekChart(this, bars),
+        chartCard.addView(WeekChart(this, bars) { i -> periodDetails(bars[i].label, byPeriod[periods[i]].orEmpty()) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (230 * dp).toInt()))
+        chartCard.addView(Ui.text(this, "\u25CF longest single ride  \u00B7  tap a bar for its numbers", 12f, Ui.QUIET).apply {
+            setPadding(0, (8 * dp).toInt(), 0, 0) })
         body.addView(chartCard, Ui.cardParams(this, 8))
 
         // Every ride, newest first, each a card that opens its summary
@@ -520,8 +523,8 @@ class HistoryActivity : Activity() {
                 addView(Ui.text(context, "$date$bikeTag", 15f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(Ui.text(context, "\u203A", 18f, Ui.QUIET))
             })
-            val line = String.format(Locale.US, "%.1f km \u00B7 %s \u00B7 %.0f m climb",
-                r.distanceM / 1000, hm(r.seconds), r.climbM)
+            val line = String.format(Locale.US, "%s \u00B7 %s \u00B7 %s climb",
+                Units.dist1(r.distanceM), hm(r.seconds), Units.height0(r.climbM))
             card.addView(Ui.text(this, line, 14f, Ui.SOFT).apply { setPadding(0, (4 * dp).toInt(), 0, (6 * dp).toInt()) })
             // Heart rate time in each zone, labelled with the share in the zone
             if (r.hrCount > 0) card.addView(LinearLayout(this).apply {
@@ -532,7 +535,7 @@ class HistoryActivity : Activity() {
                 addView(Ui.text(context, "${r.pct(r.hrIn, r.hrCount)}% in", 12f, Ui.QUIET), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     leftMargin = (8 * dp).toInt() })
             })
-            val extra = "Average: " + listOfNotNull(String.format(Locale.US, "%.1f km/h", r.avgSpeedKmh),
+            val extra = "Average: " + listOfNotNull(Units.speed1(r.avgSpeedKmh),
                 r.hrAvg?.let { "HR $it" }, r.cadAvg?.let { "cadence $it rpm" }).joinToString(" \u00B7 ")
             val goals = if (r.goalsTotal > 0) "goals ${r.goalsMet}/${r.goalsTotal}" else null
             card.addView(LinearLayout(this).apply {
@@ -553,13 +556,32 @@ class HistoryActivity : Activity() {
         body.addView(View(this), LinearLayout.LayoutParams(1, (24 * dp).toInt()))
     }
 
+    /** A period's exact numbers, when its bar is tapped. */
+    private fun periodDetails(label: String, rs: List<RideStats>) {
+        if (rs.isEmpty()) return
+        fun hm(s: Long) = String.format(Locale.US, "%d:%02d h", s / 3600, (s / 60) % 60)
+        val hrCount = rs.sumOf { it.hrCount }
+        val cadCount = rs.sumOf { it.cadCount }
+        val lines = listOfNotNull(
+            "Total: ${Units.dist1(rs.sumOf { it.distanceM })}",
+            "Rides: ${rs.size}",
+            "Longest ride: ${Units.dist1(rs.maxOf { it.distanceM })}",
+            "Time: ${hm(rs.sumOf { it.seconds })}",
+            "Climb: ${Units.height0(rs.sumOf { it.climbM })}",
+            if (hrCount > 0) "Heart rate: ${rs.sumOf { it.hrBelow } * 100 / hrCount}% below, " +
+                "${rs.sumOf { it.hrIn } * 100 / hrCount}% in, ${rs.sumOf { it.hrAbove } * 100 / hrCount}% above zone" else null,
+            if (cadCount > 0) "Average cadence: ${rs.sumOf { it.cadSum } / cadCount} rpm" else null)
+        android.app.AlertDialog.Builder(this).setTitle(label).setMessage(lines.joinToString("\n"))
+            .setPositiveButton("OK", null).show()
+    }
+
     /** Background for the ⓘ button. */
     private fun progressInfo() =
         "Long-ride goal: each week one long, easy ride a little longer than your longest of the last two weeks " +
         "(+5, +10 or +15%, the pace you choose). Every 4th week is an easy week, at about 75% of it. The target " +
         "builds on what you actually rode, so a missed week just means it waits. The plan uses rides on all bikes.\n\n" +
         "A rough guide, not medical or coaching advice. Ease off if rides feel too hard.\n\n" +
-        "Chart: bar = total distance in the period, dot = its longest single ride. Under each bar, the time " +
+        "Chart: bar = total distance in the period, dot = its longest single ride; tap a bar for its exact numbers. Under each bar, the time " +
         "in your heart rate zone (blue below, white in, amber above) and the average cadence.\n\n" +
         "Ride cards: the bar shows the ride's time below (blue), in (white) and above (amber) your heart rate zone, " +
         "with the share in the zone beside it. The last line has the ride's averages."
@@ -577,7 +599,7 @@ class GoalBar(ctx: Context, private val goal: Int, private val longest: Double, 
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(46, 46, 46) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(200, 200, 200) }
     private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2 * dp }
-    init { contentDescription = String.format(Locale.US, "Longest recent ride %.0f of %d kilometres; this week's target %d", longest, goal, target) }
+    init { contentDescription = "Longest recent ride ${Units.distKm1(longest)} of ${Units.kmText(goal)}; this week's target ${Units.kmText(target)}" }
     override fun onDraw(c: Canvas) {
         val h = 8 * dp; val y = (height - h) / 2; val r = h / 2
         val w = width.toFloat() - 4 * dp
@@ -590,7 +612,18 @@ class GoalBar(ctx: Context, private val goal: Int, private val longest: Double, 
 }
 
 /** Bar chart: one bar per period, a dot for the longest ride; under each bar its heart rate zone and cadence. */
-class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
+class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val onBar: ((Int) -> Unit)? = null) : View(ctx) {
+    /** Tap a bar: its period's exact numbers. */
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (onBar == null || bars.isEmpty()) return false
+        if (e.action == android.view.MotionEvent.ACTION_UP) {
+            val i = (e.x / (width.toFloat() / bars.size)).toInt().coerceIn(0, bars.size - 1)
+            if (bars[i].totalKm > 0) { onBar.invoke(i); performClick() }
+        }
+        return true
+    }
+    override fun performClick(): Boolean = super.performClick()
+
     private val dp = resources.displayMetrics.density
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 110, 110) }   // grey: blue means "below zone"
     private val zp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -600,7 +633,7 @@ class WeekChart(ctx: Context, private val bars: List<WeekBar>) : View(ctx) {
     init {
         val withRides = bars.filter { it.totalKm > 0 }
         contentDescription = if (withRides.isEmpty()) "No rides in these periods" else
-            "Distance per period: " + withRides.joinToString("; ") { String.format(Locale.US, "%s %.0f km", it.label, it.totalKm) }
+            "Distance per period: " + withRides.joinToString("; ") { String.format(Locale.US, "%s %.0f %s", it.label, it.totalKm, Units.dist) }
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }

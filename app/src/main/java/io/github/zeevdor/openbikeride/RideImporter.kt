@@ -138,7 +138,7 @@ object RideImporter {
     fun describe(startMs: Long, distanceM: Double): String =
         Instant.ofEpochMilli(startMs).atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.getDefault())) +
-            String.format(Locale.US, ", %.1f km", distanceM / 1000)
+            ", " + Units.dist1(distanceM)
 
     /** Write the accepted rides. bike: for TCX rides (CSV files keep their own); "" = no bike recorded. */
     fun write(ctx: Context, accepted: List<Candidate>, bike: String): Result {
