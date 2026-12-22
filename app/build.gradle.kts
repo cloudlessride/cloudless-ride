@@ -23,15 +23,15 @@ val releaseStoreFile = releaseStorePath?.let { p -> File(p).let { if (it.isAbsol
 val hasReleaseKey = releaseStoreFile?.exists() == true
 
 android {
-    namespace = "io.github.zeevdor.openbikeride"
+    namespace = "io.github.cloudlessride"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.zeevdor.openbikeride"
+        applicationId = "io.github.cloudlessride"
         minSdk = 34          // Android 14+: Health Connect is part of the system
         targetSdk = 37       // Android 17
-        versionCode = 37
-        versionName = "0.26"
+        versionCode = 38
+        versionName = "0.27"
     }
     signingConfigs {
         if (hasReleaseKey) {

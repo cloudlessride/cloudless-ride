@@ -6,13 +6,15 @@ Zeev
 
 ---
 
-## Open Bike Ride
+## Cloudless Ride
 
-<p align="center"><img src="docs/icon.png" width="160" alt="Open Bike Ride icon: a rider climbing a slope"></p>
+<p align="center"><img src="docs/icon.png" width="160" alt="Cloudless Ride icon: a rider climbing a slope"></p>
+
+**Your rides stay on your phone. Open source, offline.**
 
 A personal, open-source (GPL-3.0) Android bike-ride app, built for fun-first riding with steady improvement. It uses only open Bluetooth standards, so it works with any standard heart rate and speed/cadence sensor, not one vendor's. It works offline and keeps your data on your phone.
 
-Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a Magene S3+ (cadence). It started as "RideCadence" (versions up to 0.14, see old-versions/).
+Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a Magene S3+ (cadence). It started as "RideCadence" (versions up to 0.14, see old-versions/) and was called "Open Bike Ride" from 0.15 to 0.26.
 
 **What it does**
 
@@ -23,24 +25,32 @@ Currently tested on a Pixel 7 (Android 17) with a Fitbit Air (heart rate) and a 
 - Bike profiles with wheel size, and up to three sensors: heart rate, cadence and speed (two S3+ work together).
 - Route reference from a GPX file: how close you are to the planned route, off-route warning.
 - Visual ride summary and a Progress screen: totals for the week, month, year and all time, records, km per week, month or year, and an optional long-ride goal with a gentle build-up (your pace: +5%, +10% or +15% a week, with an easy week every 4th).
-- Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/OpenBikeRide.
+- Writes cadence to Health Connect (Google Health reads it); every ride saved as a CSV in Downloads/CloudlessRide.
 
 **Download**
 
 Each Release has the APK attached. Every change also builds an APK, downloadable from the Actions tab.
 
-**Moving to a new phone:** in Progress, tap "Export all rides" > Backup (ZIP). It holds all rides and, if you choose, your bikes and settings and your paired sensors. On the new phone, install the app and import the ZIP; it asks before replacing settings or sensors. The app keeps your data out of Android's automatic backup on purpose (health and location data), so this export is the way to move it. "Rides table (CSV)" gives one row per ride for a spreadsheet or another app, without locations.
+**Moving to a new phone:** in Progress, tap Export > Backup (ZIP). It holds all rides and, if you choose, your bikes and settings and your paired sensors. On the new phone, install the app and import the ZIP; it asks before replacing settings or sensors. The app keeps your data out of Android's automatic backup on purpose (health and location data), so this export is the way to move it. "Rides table (CSV)" gives one row per ride for a spreadsheet or another app, without locations.
 
 **Importing rides:** in Progress, tap "Import rides from files (CSV, TCX or backup ZIP)" and pick several files at once: this app's CSV files, or TCX files such as a GPS workout exported from Google Health. Only cycling activities are imported; possible duplicates are asked about.
 
-**Coming from RideCadence?** Open Bike Ride installs as a new app next to it. In Progress, tap "Import rides from files" and pick the CSV files in Downloads/RideCadence to bring your rides over. Goals and goal sets need setting again; sensors pair again on the first Start. Then you can uninstall RideCadence.
+**Coming from Open Bike Ride (0.26 or earlier)?** Cloudless Ride is a new app on your phone (new app ID), so it can't update the old one. To bring everything over:
+
+1. In Open Bike Ride: Progress > Export > Backup (ZIP). Include your bikes and settings, and your paired sensors if you want to skip pairing again.
+2. Install Cloudless Ride (it sits next to the old app) and open it once, allowing its permissions.
+3. In Cloudless Ride: Progress > Import, pick the backup ZIP, and say yes to restoring settings (and sensors).
+4. Check your rides, bikes, goals and settings. Allow Health Connect for Cloudless Ride when asked; cadence the old app already wrote stays in Health Connect.
+5. Once everything is there, uninstall Open Bike Ride. Its ride files stay in Downloads/OpenBikeRide until you delete them.
+
+**Coming from RideCadence?** Cloudless Ride installs as a new app next to it. In Progress, tap "Import rides from files" and pick the CSV files in Downloads/RideCadence to bring your rides over. Goals and goal sets need setting again; sensors pair again on the first Start. Then you can uninstall RideCadence.
 
 ## Build and use
 
 ### 1. Install on your phone (once)
 
 1. Install Android Studio on your computer (free, developer.android.com/studio).
-2. Get the code: in Android Studio, File > New > Project from Version Control, URL `https://github.com/zeevdor/open-bike-ride` (or download the repository as a ZIP from GitHub and open the folder). Let it finish syncing; the first time it downloads what it needs.
+2. Get the code: in Android Studio, File > New > Project from Version Control, URL `https://github.com/cloudlessride/cloudless-ride` (or download the repository as a ZIP from GitHub and open the folder). Let it finish syncing; the first time it downloads what it needs.
    Or skip building: install the APK from the latest Release.
 3. On the Pixel: Settings > About phone > tap "Build number" 7 times. Then Settings > System > Developer options > turn on "USB debugging".
 4. Connect the phone with a USB cable, accept the prompt on the phone.
@@ -53,7 +63,7 @@ If Android Studio offers to upgrade Gradle or plugin versions, accept.
 
 - Magene S3+: mount it on the crank arm and make sure it is in cadence mode. Spin the crank to wake it.
 - Fitbit Air: in the Google Health app, Connections > your Air > Share heart rate. The Air has to be in sharing mode for the app to see it.
-- The first time you open Open Bike Ride it asks for Bluetooth, location, notifications and Health Connect. Allow all.
+- The first time you open Cloudless Ride it asks for Bluetooth, location, notifications and Health Connect. Allow all.
 
 ### 3. Let Google Health read the cadence
 
@@ -62,15 +72,15 @@ Google Health app > Connections > Partner apps > Manage Health Connect. Make sur
 ### 4. A ride
 
 1. Start a bike workout in Google Health as usual (it records the workout and heart rate).
-2. Open Open Bike Ride, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
+2. Open Cloudless Ride, tap Start. Wait for "Heart rate: connected" and "Cadence: connected".
 3. Ride. The screen stays on.
-4. At the end tap Stop in Open Bike Ride, then end the workout in Google Health.
-5. Each ride is saved as a CSV file in Downloads/OpenBikeRide (open it with the Files app). To send a ride anywhere you choose, open it in Progress and tap "Share this ride".
+4. At the end tap Stop in Cloudless Ride, then end the workout in Google Health.
+5. Each ride is saved as a CSV file in Downloads/CloudlessRide (open it with the Files app). To send a ride anywhere you choose, open it in Progress and tap "Share this ride".
 
 ### Notes
 
 - If the Fitbit Air never connects, its live sharing may not work with this app while Google Health is also using it. A Bluetooth chest strap is the fallback, the app reads it with no changes.
-- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Open Bike Ride (exercise).
+- Health Connect permission: if the prompt doesn't appear, allow it in Settings > Health Connect > App permissions > Cloudless Ride (exercise).
 - Pairing: on the first Start the app pairs with the first heart rate sensor and cadence sensor it finds, then only ever connects to those. The Sensors screen (hidden during a ride) shows each sensor's battery and when it last connected, and finds and pairs new ones. Pair at home, not at a group ride.
 - Speed sensor (optional): a second S3+ in speed mode on the wheel hub. Pair it on the Sensors screen: its first data tells the app whether it is in cadence or speed mode. With it, speed and distance come from the wheel, with GPS taking over if the wheel sensor goes quiet. Without it, GPS gives speed.
 - Bikes: tap the bike button next to Start to choose the bike, or "Edit bikes" for name, type and wheel size. The wheel size is for the wheel with the speed sensor (front or rear hub, chosen per bike): pick its tyre or type the circumference in mm. Each ride records its bike, and Progress can show one bike's rides. After a ride with a speed sensor and good GPS (3 km or more), the summary checks the wheel size and offers a correction.
@@ -87,17 +97,19 @@ Release APKs are signed with one permanent key, so each version installs over th
 - On your own computer, put a `keystore.properties` file in the project folder (it is git-ignored):
 
 ```
-storeFile=/path/to/open-bike-ride-release.jks
+storeFile=/path/to/your-release-key.jks
 storePassword=...
-keyAlias=openbikeride
+keyAlias=...
 keyPassword=...
 ```
+
+The key from before the rename keeps working: its file name and alias don't need to match the app's name.
 
 Keep the .jks file and its passwords backed up somewhere safe. Without the key, a new version can't install over the old one.
 
 ## Graphics
 
-One drawing, `art/open-bike-ride.svg`, is the source of every picture: the launcher icon (colour and themed), the splash screen animation, the About screen's animation and picture, and `docs/icon.png`. After changing it, run `python3 tools/make_graphics.py` (needs Python 3, and rsvg-convert for the PNG); `--preview splash.gif` also draws the splash animation as the app plays it.
+One drawing, `art/cloudless-ride.svg`, is the source of every picture: the launcher icon (colour and themed), the splash screen animation, the About screen's animation and picture, and `docs/icon.png`. After changing it, run `python3 tools/make_graphics.py` (needs Python 3, and rsvg-convert for the PNG); `--preview splash.gif` also draws the splash animation as the app plays it.
 
 ## Changes
 
