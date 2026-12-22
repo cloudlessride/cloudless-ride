@@ -76,8 +76,9 @@ object RideReader {
     fun read(ctx: Context, name: String): Pair<RideStats, RideSeries>? {
         val resolver = ctx.contentResolver
         val projection = arrayOf(MediaStore.Downloads._ID)
-        val sel = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
-        val id = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, arrayOf("$name.csv"), null)
+        val sel = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?"
+        val id = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel,
+            arrayOf("$name.csv", android.os.Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"), null)
             ?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
         val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
         val lines = resolver.openInputStream(uri)?.bufferedReader()?.use { it.readLines() } ?: return null
