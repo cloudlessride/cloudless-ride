@@ -169,7 +169,7 @@ class HistoryActivity : Activity() {
             scan.alreadyHere.takeIf { it > 0 }?.let { "$it already imported" },
             scan.notRides.takeIf { it > 0 }?.let { "$it not ride files" },
             scan.unreadable.takeIf { it > 0 }?.let { "$it unreadable" },
-            scan.notBackup.takeIf { it > 0 }?.let { "$it ZIP not an Cloudless Ride backup" },
+            scan.notBackup.takeIf { it > 0 }?.let { "$it ZIP not a Cloudless Ride backup" },
             scan.tooLong.takeIf { it > 0 }?.let { "$it longer than 48 hours (broken times or left recording)" },
             r.failed.takeIf { it > 0 }?.let { "$it couldn't be saved" })
         return "Imported $imported ride(s)" + (if (parts.isNotEmpty()) " (${parts.joinToString(", ")})" else "") + ".\n" +
