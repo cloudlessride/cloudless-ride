@@ -13,6 +13,7 @@ Newest first. Versions up to 0.14 were called RideCadence.
 - Insights look for heart rate lags up to 90 seconds (wrist sensors can trail by a minute or more); the numbers are worked out again once.
 - Sensor details (tap the sensor pills): how old each sensor's last reading is during a ride, and the last GPS fix.
 - Display info: a note on how quickly each sensor responds.
+- How did it feel: on every ride summary, an optional effort (Easy, Steady, Hard, Very hard; tap again to clear) and any of Windy, Hot, Tired, Strong. Saved as soon as you tap; no prompts. Included in backups with the settings (merged with what's already on the phone) and in the rides table export (effort, feel_tags). Shown in the insight details; the insights don't use it yet.
 - Backups now carry each ride's goals result (met of total), which isn't in the ride files; importing a backup restores it for rides without one. Older backups import as before.
 
 ## Version 0.29: ride insights (test), part 1

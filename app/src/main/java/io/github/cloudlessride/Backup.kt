@@ -38,7 +38,7 @@ object Backup {
     private const val GOALS = "goals-results.json"
     private const val SETTINGS = "settings/"
     /** Setting groups that a backup may hold, and that a restore may write. */
-    val SETTING_GROUPS = listOf("bikes", "rider", "plan", "display", "goals")
+    val SETTING_GROUPS = listOf("bikes", "rider", "plan", "display", "goals", RideFeel.GROUP)
     const val SENSORS = "sensors"
     /** A ride file inside a backup larger than this is skipped, the others still read (protects against broken or hostile files). */
     const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
@@ -132,10 +132,12 @@ object Backup {
         val d = DateTimeFormatter.ofPattern("yyyy-MM-dd"); val t = DateTimeFormatter.ofPattern("HH:mm")
         fun pct(part: Long, all: Long) = if (all > 0) (part * 100 / all).toString() else ""
         fun hms(s: Long) = String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+        fun feelOf(name: String) = RideFeel.get(ctx, name)
         try {
             ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { w ->
                 w.write("date,start,bike,distance_km,ride_time,moving_time,avg_speed_kmh,climb_m,avg_hr,max_hr,avg_cadence," +
-                    "hr_below_pct,hr_in_zone_pct,hr_above_pct,cadence_below_pct,cadence_in_zone_pct,cadence_above_pct,goals_met,goals_total,file\n")
+                    "hr_below_pct,hr_in_zone_pct,hr_above_pct,cadence_below_pct,cadence_in_zone_pct,cadence_above_pct,goals_met,goals_total,file," +
+                    "effort,feel_tags\n")
                 for (r in rides) {
                     val at = Instant.ofEpochMilli(r.startMs).atZone(zone)
                     w.write(listOf(at.format(d), at.format(t), Bike.csvSafe(r.bike),
@@ -144,7 +146,9 @@ object Backup {
                         r.hrAvg?.toString() ?: "", if (r.hrMax > 0) r.hrMax.toString() else "", r.cadAvg?.toString() ?: "",
                         pct(r.hrBelow, r.hrCount), pct(r.hrIn, r.hrCount), pct(r.hrAbove, r.hrCount),
                         pct(r.cadBelow, r.cadCount), pct(r.cadIn, r.cadCount), pct(r.cadAbove, r.cadCount),
-                        r.goalsMet, r.goalsTotal, r.name + ".csv").joinToString(",") + "\n")
+                        r.goalsMet, r.goalsTotal, r.name + ".csv",
+                        feelOf(r.name).effort?.label.orEmpty(),
+                        RideFeel.Tag.values().filter { it in feelOf(r.name).tags }.joinToString(";") { it.label }).joinToString(",") + "\n")
                 }
             }
         } catch (e: Exception) {
@@ -175,9 +179,13 @@ object Backup {
     fun restoreGroup(ctx: Context, group: String, json: String) {
         if (group !in SETTING_GROUPS && group != SENSORS) return
         val o = JSONObject(json)
-        val e = ctx.getSharedPreferences(group, 0).edit().clear()
+        val prefs = ctx.getSharedPreferences(group, 0)
+        // How rides felt is per ride: merge, keeping what this phone already has. Other groups are replaced.
+        val merge = group == RideFeel.GROUP
+        val e = if (merge) prefs.edit() else prefs.edit().clear()
         for (k in o.keys()) {
             val item = o.optJSONObject(k) ?: continue
+            if (merge && prefs.contains(k)) continue
             when (item.optString("t")) {
                 "s" -> e.putString(k, item.optString("v"))
                 "i" -> e.putInt(k, item.optInt("v"))

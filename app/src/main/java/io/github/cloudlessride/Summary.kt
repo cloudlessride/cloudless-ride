@@ -109,6 +109,38 @@ object RideReader {
 /** Builds the visual ride summary: used after Stop and when a ride is opened from Progress. */
 object SummaryBuilder {
 
+    /** "HOW DID IT FEEL?": effort (one, tap again to clear) and context tags (any), saved at once, no prompts. */
+    private fun feelCard(ctx: Context, rideName: String): View {
+        val dp = ctx.resources.displayMetrics.density
+        var feel = RideFeel.get(ctx, rideName)
+        val card = Ui.card(ctx)
+        card.addView(Ui.text(ctx, "HOW DID IT FEEL?", 12f, Ui.QUIET, bold = true).apply { setPadding(0, 0, 0, (6 * dp).toInt()) })
+        val effortBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val tagBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, (8 * dp).toInt(), 0, 0) }
+        card.addView(effortBox); card.addView(tagBox)
+        fun pill(label: String, selected: Boolean, what: String, onTap: () -> Unit) =
+            Ui.pill(ctx, label, null, selected = selected, onClick = onTap).apply {
+                minHeight = (48 * dp).toInt()
+                contentDescription = "$what: $label, ${if (selected) "selected" else "not selected"}"
+            }
+        lateinit var draw: () -> Unit
+        draw = {
+            effortBox.removeAllViews(); tagBox.removeAllViews()
+            effortBox.addView(Ui.pillRow(ctx, RideFeel.Effort.values().map { e ->
+                pill(e.label, feel.effort == e, "Effort") {
+                    feel = feel.copy(effort = if (feel.effort == e) null else e); RideFeel.save(ctx, rideName, feel); draw()
+                }
+            }))
+            tagBox.addView(Ui.pillRow(ctx, RideFeel.Tag.values().map { t ->
+                pill(t.label, t in feel.tags, "Tag") {
+                    feel = feel.copy(tags = if (t in feel.tags) feel.tags - t else feel.tags + t); RideFeel.save(ctx, rideName, feel); draw()
+                }
+            }))
+        }
+        draw()
+        return card
+    }
+
     /** "INSIGHT (TEST)": the headline, an optional detail line, and an info button with how it was worked out. */
     private fun insightCard(ctx: Context, r: RideInsights.Report, onFeedback: ((String, String?) -> Unit)?): View {
         val dp = ctx.resources.displayMetrics.density
@@ -145,7 +177,7 @@ object SummaryBuilder {
             else row.addView(Ui.pillRow(ctx, listOf(
                 Ui.pill(ctx, "Accurate", null) { send("Accurate", null) },
                 Ui.pill(ctx, "Off", null) { askTag("Off") },
-                Ui.pill(ctx, "Unsure", null) { askTag("Unsure") })))
+                Ui.pill(ctx, "Unsure", null) { askTag("Unsure") }).onEach { it.minHeight = (48 * dp).toInt() }))
             card.addView(row)
         }
         return card
@@ -213,6 +245,8 @@ object SummaryBuilder {
 
         // Ride insight (test): one line, worked out on this phone from earlier rides
         insight?.takeIf { it.headline != null }?.let { root.addView(insightCard(ctx, it, onInsightFeedback), Ui.cardParams(ctx, 4)) }
+        // How did it feel: optional, saved as soon as a pill is tapped
+        root.addView(feelCard(ctx, st.name), Ui.cardParams(ctx, 8))
 
         val chartH = (84 * dp).toInt()
         fun chartLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, chartH).apply { topMargin = (8 * dp).toInt() }

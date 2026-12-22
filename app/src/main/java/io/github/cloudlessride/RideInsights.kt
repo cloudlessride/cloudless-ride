@@ -93,10 +93,13 @@ object RideInsights {
         val primarySuppressedReason: String?, val expectedHr: Double?, val actualHr: Double?, val deltaBpm: Double?,
         val model: BaselineModel?, val features: RideFeatures, val trainingCount: Int, val trainingImported: Int,
         val trainingNoBike: Int = 0,
+        /** How the rider said the ride felt (RideFeel), read when the diagnostics are opened; not used by the model. */
+        val feelLine: (() -> String?)? = null,
     ) {
         /** Written when asked for (the card's info button), so it is always in the units chosen now. */
         val diagnosticsText: String
-            get() = diagnostics(features, model, primarySuppressedReason, expectedHr, actualHr, trainingCount, trainingImported, trainingNoBike)
+            get() = diagnostics(features, model, primarySuppressedReason, expectedHr, actualHr, trainingCount, trainingImported,
+                trainingNoBike, feelLine?.invoke())
     }
 
     // ---- Reading a ride file (never changed) --------------------------------------------------------------
@@ -552,7 +555,7 @@ object RideInsights {
     private fun lagText(s: Int?, r: Double?) = if (s == null) "inconclusive" else "$s s (r ${f2(r)})"
 
     fun diagnostics(f: RideFeatures, m: BaselineModel?, reason: String?, expected: Double?, actual: Double?,
-                    count: Int, imported: Int, noBike: Int = 0): String = buildString {
+                    count: Int, imported: Int, noBike: Int = 0, feel: String? = null): String = buildString {
         append("Bike: ${if (f.bike.isEmpty()) "No bike" else f.bike}\n")
         append("Engine version $MODEL_VERSION\n\n")
         append("Earlier qualifying rides on this bike: $count (imported from files: $imported" +
@@ -576,6 +579,7 @@ object RideInsights {
         append("Drift: ${f.driftPct?.let { f1(it) + "%" } ?: "-"} (${if (f.driftValid) "steady enough to count" else "not counted"})\n")
         append("Climbing cadence: ${f.climbCadMean?.let { f0(it) + " rpm" } ?: "-"} (${f.climbCadSamples} s on ${STEEP_GRADE_PCT.roundToInt()}%+)\n")
         if (reason != null) append("Comparison not shown: $reason\n")
+        if (feel != null) append("Feel: $feel\n")
         append("\nDifferences can come from fitness, heat, fatigue, sleep, hydration, wind or tyre pressure. " +
             "Not medical advice.")
     }
@@ -611,7 +615,9 @@ object RideInsights {
         return try {
             val all = allFeatures(ctx)
             val cur = all[rideName] ?: return null
-            interpret(cur, all.values, zones(), includeNoBike = noBikeOn(ctx)).takeIf { it.headline != null }
+            val app = ctx.applicationContext
+            interpret(cur, all.values, zones(), includeNoBike = noBikeOn(ctx))
+                .copy(feelLine = { RideFeel.get(app, rideName).line() }).takeIf { it.headline != null }
         } catch (_: Exception) { null }
     }
 

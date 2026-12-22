@@ -266,8 +266,8 @@ class HistoryActivity : Activity() {
         if (settings.isEmpty()) { askSensors(emptyList()); return }
         android.app.AlertDialog.Builder(this)
             .setTitle("Restore bikes and settings?")
-            .setMessage("The backup includes your bikes, rider zones, tiles, goals and long-ride goal. " +
-                "Restoring them replaces the ones on this phone.")
+            .setMessage("The backup includes your bikes, rider zones, tiles, goals, long-ride goal and how rides felt. " +
+                "Restoring them replaces the ones on this phone; how rides felt is added to what's already here.")
             .setPositiveButton("Restore") { _, _ -> askSensors(settings) }
             .setNegativeButton("Keep mine") { _, _ -> askSensors(emptyList()) }
             .setOnCancelListener { done(null) }
