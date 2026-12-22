@@ -28,7 +28,8 @@ class PrivacyPolicyActivity : Activity() {
             "in Downloads/CloudlessRide on this phone. Ride files include your GPS positions.", 15f, Color.LTGRAY)
         text("Only if you turn it on in Rider settings, it reads your resting heart rate from Health Connect (the last " +
             "30 days, written by Fit, Google Health or another app) to keep your heart rate zone current and to note a high " +
-            "reading before a ride. It keeps nothing of it: it reads when needed, on this phone only.", 15f, Color.LTGRAY)
+            "reading before a ride. It keeps nothing of it: it reads when needed, on this phone only. The year of birth " +
+            "you can add there, for the zone suggestion, stays on this phone and in your backups.", 15f, Color.LTGRAY)
         text("It has no internet access: it sends nothing anywhere. A ride or your rides leave the phone only when " +
             "you choose: \"Share this ride\" on a ride in Progress, or \"Export\" in Progress, and then where it goes.", 15f, Color.LTGRAY)
     }
