@@ -30,8 +30,8 @@ android {
         applicationId = "io.github.cloudlessride"
         minSdk = 34          // Android 14+: Health Connect is part of the system
         targetSdk = 37       // Android 17
-        versionCode = 39
-        versionName = "0.28"
+        versionCode = 40
+        versionName = "0.29"
     }
     signingConfigs {
         if (hasReleaseKey) {
@@ -57,8 +57,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Unit tests run on the computer (GitHub), not the phone; Android calls they don't use return defaults.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
-// No libraries: Bluetooth, GPS, barometer and Health Connect are all used
-// directly from Android itself.
-dependencies { }
+// No libraries in the app: Bluetooth, GPS, barometer and Health Connect are all used
+// directly from Android itself. JUnit is only for the tests on GitHub and never goes into the APK.
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
