@@ -8,6 +8,8 @@ Writes:
     app/src/main/res/drawable/ic_launcher_foreground.xml   launcher icon (colour)
     app/src/main/res/drawable/ic_launcher_monochrome.xml   launcher icon (one colour, for themed icons)
     app/src/main/res/drawable/splash_icon.xml              splash screen animation
+    app/src/main/res/drawable/about_anim.xml               About screen animation (plays once)
+    app/src/main/res/drawable/about_icon.xml               About screen picture after it
     docs/icon.png                                          README picture (needs rsvg-convert)
 
 Needs Python 3 only; the PNG and the preview need rsvg-convert (librsvg), the preview also Pillow.
@@ -145,6 +147,7 @@ def launcher(mono):
 '''
 
 # ---- splash animation ----------------------------------------------------------------------
+SPLASH_FILL = 1.0   # 1 = the bike and rider fill the circle Android shows; smaller leaves room for the speed lines
 DUR = 0.6          # seconds: the climb levels out over this time, then the app opens
 TURN = 0.8         # seconds per crank turn (75 rpm)
 LEVEL = 10.0       # degrees the scene turns to level the climb
@@ -160,8 +163,9 @@ UPPER_ARM, FOREARM = math.dist(SH0, ELB0), math.dist(ELB0, HAND)
 road_v = nums(EL["road"].get("d"))
 R0, RC1, RC2, R3 = [(road_v[i], road_v[i + 1]) for i in range(0, 8, 2)]
 PIVOT = (500.0, 700.0)   # the scene levels around here (under the bike)
-DASHES = [(690, 70, 0.0), (735, 95, 0.33), (775, 60, 0.66)]   # speed lines: y, length, phase
+DASHES = [(650, 60, 0.0), (700, 80, 0.33), (745, 50, 0.66)]   # speed lines: y, length, phase (start behind the rear wheel)
 SLOPE = (R3[1] - R0[1]) / (R3[0] - R0[0])
+DASH_RUN = 90.0        # how far a speed line slides back before it fades out
 
 def ik(p, q, a, b, bend):
     dx, dy = q[0] - p[0], q[1] - p[1]; d = min(math.hypot(dx, dy), a + b - 0.01)
@@ -172,9 +176,22 @@ def ik(p, q, a, b, bend):
 def ang(p, q): return math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
 def ease(x): return (math.cos((x + 1) * math.pi) / 2) + 0.5   # Android's accelerate_decelerate
 
-def state(t):
+def splash_lv(t):
+    """Splash: the climb levels out over DUR."""
+    return ease(min(1.0, t / DUR))
+
+ABOUT_FLAT, ABOUT_BACK = 0.5, 0.5   # About: seconds on the flat, then back onto the climb
+ABOUT_LEN = DUR + ABOUT_FLAT + ABOUT_BACK   # 1.6 s, two crank turns, so it ends with the feet as they began
+
+def about_lv(t):
+    """About: level out as the splash does, ride on the flat, then back onto the climb (the icon)."""
+    if t <= DUR: return ease(t / DUR)
+    if t <= DUR + ABOUT_FLAT: return 1.0
+    return ease(max(0.0, 1 - (t - DUR - ABOUT_FLAT) / ABOUT_BACK))
+
+def state(t, lv_at=splash_lv):
     """Every animated number at time t (seconds)."""
-    lv = ease(min(1.0, t / DUR))
+    lv = lv_at(t)
     th = -math.pi / 2 + 2 * math.pi * t / TURN
     bob = BOB * math.sin(2 * th)
     lean = LEAN * math.sin(2 * th + 0.6) - SITUP * lv
@@ -194,8 +211,8 @@ def state(t):
     # Speed lines slide back along the road and fade, two per crank turn
     for i, (_, _, ph) in enumerate(DASHES):
         p = (2 * t / TURN + ph) % 1
-        v[f"dash{i}_x"] = -140 * p
-        v[f"dash{i}_y"] = -140 * p * SLOPE
+        v[f"dash{i}_x"] = -DASH_RUN * p
+        v[f"dash{i}_y"] = -DASH_RUN * p * SLOPE
         v[f"dash{i}_a"] = 1 - p
     return v
 
@@ -215,25 +232,35 @@ def dash_d(i):
     return f"M{x},{y:.1f} L{x - l},{y - SLOPE * l:.1f}"
 
 def splash_fit():
-    """Scale and offset so every frame fits the 2/3 circle Android shows (288 dp icon, 192 dp circle)."""
+    """Scale and offset for the splash. Android shows the animation inside a circle (192 dp of the
+    288 dp icon, radius 333 here): the bike and rider fill it at every point of the levelling, the
+    road ends and the speed lines may run past its edge, as the road does on the launcher icon."""
+    body = outline(ORDER[1:])
+    cx, cy, _ = smallest_circle(body)
     worst = 0
-    base = outline(ORDER, [([(250 - 140 - l, y), (250, y)], 8) for y, l, _ in DASHES])
     for k in range(0, 61):
-        lv = k / 60 * LEVEL
-        for ps, hw in base:
+        a = k / 60 * LEVEL
+        c = rot((cx, cy), PIVOT, a)
+        for ps, hw in body:
             for p in ps:
-                q = rot(p, PIVOT, lv)
-                worst = max(worst, math.hypot(q[0] - 500, q[1] - 520) + hw)
-    s = 318 / worst                         # 333 is the circle's radius; keep a small margin
-    return s, 500 - 500 * s, 500 - 520 * s
+                q = rot(p, PIVOT, a)
+                worst = max(worst, math.hypot(q[0] - c[0], q[1] - c[1]) + hw)
+    worst += 20                             # the legs reach a little past the drawn leg
+    # centre the circle around the bike halfway through the levelling
+    c = rot((cx, cy), PIVOT, LEVEL / 2)
+    s = 322 / worst * SPLASH_FILL
+    return s, 500 - c[0] * s, 500 - c[1] * s
 
 def keyframes(prop, samples, vtype="floatType"):
     k = "".join(f'                <keyframe android:fraction="{f:.4f}" android:value="{val:.2f}" />\n' for f, val in samples)
     return (f'            <propertyValuesHolder android:propertyName="{prop}" android:valueType="{vtype}">\n{k}'
             f'            </propertyValuesHolder>\n')
 
-def splash():
+def animation(kind):
+    """The splash ("splash": level out, then pedal on the flat until the app is ready) or the
+    About screen's ("about": level out, ride on, back onto the climb, once)."""
     s, tx, ty = splash_fit()
+    lv_at = splash_lv if kind == "splash" else about_lv
 
     def series(key, t0, dur):
         """Keyframes (fraction, value) for one number from t0 for dur seconds."""
@@ -249,16 +276,17 @@ def splash():
             times.sort()
         out = []
         for t in times:
-            v = state(t)[key]
+            v = state(t, lv_at)[key]
             if key.startswith("dash") and abs(((2 * t / TURN + DASHES[int(key[4])][2]) % 1) - 1) < 0.002:
-                v = {"x": -140.0, "y": -140 * SLOPE, "a": 0.0}[key[-1]]
+                v = {"x": -DASH_RUN, "y": -DASH_RUN * SLOPE, "a": 0.0}[key[-1]]
             out.append(((t - t0) / dur, v))
         return out
 
-    def anim(target_key, prop, loop_too=True):
-        a = (f'        <objectAnimator android:duration="{int(DUR * 1000)}" android:interpolator="@android:interpolator/linear">\n'
-             + keyframes(prop, series(target_key, 0.0, DUR)) + "        </objectAnimator>\n")
-        if loop_too:
+    def anim(target_key, prop):
+        first = DUR if kind == "splash" else ABOUT_LEN
+        a = (f'        <objectAnimator android:duration="{int(first * 1000)}" android:interpolator="@android:interpolator/linear">\n'
+             + keyframes(prop, series(target_key, 0.0, first)) + "        </objectAnimator>\n")
+        if kind == "splash":
             a += (f'        <objectAnimator android:startOffset="{int(DUR * 1000)}" android:duration="{int(TURN * 1000)}"'
                   f' android:repeatCount="infinite" android:interpolator="@android:interpolator/linear">\n'
                   + keyframes(prop, series(target_key, DUR, TURN)) + "        </objectAnimator>\n")
@@ -274,11 +302,19 @@ def splash():
     </target>
 ''')
     ind = lambda txt, n: "".join(" " * n + l + "\n" for l in txt.splitlines())
-    target("level", ind(f'<objectAnimator android:propertyName="rotation" android:duration="{int(DUR * 1000)}" '
-                        f'android:valueFrom="0" android:valueTo="{LEVEL:g}" android:interpolator="@android:interpolator/accelerate_decelerate" />', 16))
-    target("road", ind(f'<objectAnimator android:propertyName="pathData" android:valueType="pathType" android:duration="{int(DUR * 1000)}" '
-                       f'android:valueFrom="{road_d(0)}" android:valueTo="{road_d(1)}" android:interpolator="@android:interpolator/accelerate_decelerate" />', 16))
-    for name, key, prop in [("upper", "lean", "rotation"), ("upper_move", "bob", "translateY"), ("hips", "bob", "translateY"),
+    def tilt(prop, a, b, start, dur, vtype=""):
+        return (f'<objectAnimator android:propertyName="{prop}"{vtype} android:startOffset="{int(start * 1000)}" '
+                f'android:duration="{int(dur * 1000)}" android:valueFrom="{a}" android:valueTo="{b}" '
+                f'android:interpolator="@android:interpolator/accelerate_decelerate" />\n')
+    path = ' android:valueType="pathType"'
+    lvl = tilt("rotation", 0, f"{LEVEL:g}", 0, DUR)
+    road = tilt("pathData", road_d(0), road_d(1), 0, DUR, path)
+    if kind == "about":   # and back onto the climb
+        lvl += tilt("rotation", f"{LEVEL:g}", 0, DUR + ABOUT_FLAT, ABOUT_BACK)
+        road += tilt("pathData", road_d(1), road_d(0), DUR + ABOUT_FLAT, ABOUT_BACK, path)
+    target("level", ind(lvl, 16))
+    target("road", ind(road, 16))
+    for name, key, prop in [("upper", "lean", "rotation"), ("upper_move", "bob", "translateY"), ("hips", "bob", "translateY"), ("hips_near", "bob", "translateY"),
                             ("near_thigh", "near_thigh", "rotation"), ("near_shin", "near_shin", "rotation"),
                             ("far_thigh", "far_thigh", "rotation"), ("far_shin", "far_shin", "rotation"),
                             ("upper_arm", "upper_arm", "rotation"), ("forearm", "forearm", "rotation")]:
@@ -306,9 +342,10 @@ def splash():
         </group>
 ''' for i in range(len(DASHES)))
     static = lambda ids: "".join(vd_path(EL[i], indent="            ") for i in ids)
+    size = 288 if kind == "splash" else 160
     drawable = f'''<vector
-            android:width="288dp"
-            android:height="288dp"
+            android:width="{size}dp"
+            android:height="{size}dp"
             android:viewportWidth="1000"
             android:viewportHeight="1000">
     <group android:scaleX="{s:.5f}" android:scaleY="{s:.5f}" android:translateX="{tx:.2f}" android:translateY="{ty:.2f}">
@@ -331,7 +368,7 @@ def splash():
     </group>
 </vector>'''
     return f'''<?xml version="1.0" encoding="utf-8"?>
-<!-- Open Bike Ride splash animation: {DUR:g} s, then pedalling on the flat until the app is ready.
+<!-- Open Bike Ride {"splash animation: " + format(DUR, "g") + " s, then pedalling on the flat until the app is ready" if kind == "splash" else "About screen animation: " + format(ABOUT_LEN, "g") + " s, once, ending on the climb like the icon (then the screen shows about_icon)"}.
      Made by tools/make_graphics.py from art/open-bike-ride.svg: edit the drawing or the script, not this file. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt">
@@ -339,6 +376,23 @@ def splash():
         {ind(drawable, 8).strip()}
     </aapt:attr>
 {"".join(targets)}</animated-vector>
+'''
+
+def about_icon():
+    """The drawing as it is, framed like the animations: the About screen shows it when its animation ends."""
+    s, tx, ty = splash_fit()
+    body = "".join(vd_path(EL[i], indent="        ") for i in ORDER)
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- Open Bike Ride on the About screen, after its animation.
+     Made by tools/make_graphics.py from art/open-bike-ride.svg: edit the drawing, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="1000"
+    android:viewportHeight="1000">
+    <group android:scaleX="{s:.5f}" android:scaleY="{s:.5f}" android:translateX="{tx:.2f}" android:translateY="{ty:.2f}">
+{body}    </group>
+</vector>
 '''
 
 # ---- preview: the splash drawn from the same numbers, frame by frame ------------------------
@@ -387,7 +441,9 @@ def write(path, text):
 if __name__ == "__main__":
     write(os.path.join(RES, "ic_launcher_foreground.xml"), launcher(False))
     write(os.path.join(RES, "ic_launcher_monochrome.xml"), launcher(True))
-    write(os.path.join(RES, "splash_icon.xml"), splash())
+    write(os.path.join(RES, "splash_icon.xml"), animation("splash"))
+    write(os.path.join(RES, "about_anim.xml"), animation("about"))
+    write(os.path.join(RES, "about_icon.xml"), about_icon())
     if shutil.which("rsvg-convert"):
         png = os.path.join(ROOT, "docs", "icon.png")
         subprocess.run(["rsvg-convert", "-w", "512", "-h", "512", SVG, "-o", png], check=True)

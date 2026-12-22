@@ -97,7 +97,7 @@ Keep the .jks file and its passwords backed up somewhere safe. Without the key, 
 
 ## Graphics
 
-One drawing, `art/open-bike-ride.svg`, is the source of every picture: the launcher icon (colour and themed), the splash screen animation and `docs/icon.png`. After changing it, run `python3 tools/make_graphics.py` (needs Python 3, and rsvg-convert for the PNG); `--preview splash.gif` also draws the splash animation as the app plays it.
+One drawing, `art/open-bike-ride.svg`, is the source of every picture: the launcher icon (colour and themed), the splash screen animation, the About screen's animation and picture, and `docs/icon.png`. After changing it, run `python3 tools/make_graphics.py` (needs Python 3, and rsvg-convert for the PNG); `--preview splash.gif` also draws the splash animation as the app plays it.
 
 ## Changes
 

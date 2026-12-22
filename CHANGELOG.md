@@ -5,7 +5,8 @@ Newest first. Versions up to 0.14 were called RideCadence.
 ## Version 0.26: choose your records, splash screen, one drawing
 
 - Progress: choose which records to show (Choose records). Longest ride, longest time, fastest average speed (rides of 10 km or more) and most climb are on to start; highest average cadence (rides of 30 minutes or more), most time in heart rate zone, biggest week, biggest month and longest streak (weeks in a row with a ride) can be added. A ride record opens its ride; a week, month or streak opens its numbers.
-- Splash screen: the rider pedals up the climb as it levels out, 0.6 s on a cold start (no splash when the app is still in memory).
+- Splash screen: the rider pedals up the climb as it levels out, 0.6 s, each time the app opens fresh (not when returning to it from the background). The bike and rider fill the splash circle.
+- About: the same rider, smaller, plays once when the screen opens and settles into the icon; tap it to see it again (a still picture when Android's animations are turned off).
 - Menu: Close app, shown only when no ride is recording.
 - One drawing for every graphic: art/open-bike-ride.svg, with tools/make_graphics.py making the launcher icon, the splash animation and the README picture from it. The icon now matches the drawing exactly (the road a little thinner). The traced icon and its script are gone.
 
