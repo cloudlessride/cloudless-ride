@@ -24,6 +24,8 @@ object Units {
         val p = prefs(ctx)
         miles = p.getBoolean("miles", false); feet = p.getBoolean("feet", false)
     }
+    /** Set the units without saving (the tests use it to check text in both systems). */
+    fun use(miles: Boolean, feet: Boolean) { this.miles = miles; this.feet = feet }
     fun saveMiles(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("miles", on).apply(); miles = on }
     fun saveFeet(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("feet", on).apply(); feet = on }
 

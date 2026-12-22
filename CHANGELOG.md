@@ -2,6 +2,15 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.29: ride insights (test), part 1
+
+- Ride summary: an "INSIGHT (TEST)" card with one calm line about the ride, worked out on this phone from your earlier rides with simple statistics. Its info button shows how it was worked out.
+- Per bike, once 8 good rides exist (15 min moving, 3 km, heart rate on 70% of it): a baseline of your usual heart rate for a given speed and climb rate, from your last 30 rides (newer ones count more). A difference is shown only when the baseline is reliable, the ride is like ones it has seen, and the difference is at least 5 bpm and clear. Otherwise: heart rate drift, climbing cadence below your zone, time in zone, or how far learning has got.
+- Opening a past ride judges it only against rides before it: what the app would have said at the time.
+- About > Test features: a switch (on in this test build, not in backups), "View baseline status" (per bike: rides used, recorded and imported rides with their climb rates, the baseline and its error) and "Rebuild baseline cache".
+- Nothing is sent anywhere and nothing is added to ride files or backups; a small cache of per-ride numbers is kept in the app's private storage. Climb is worked out the same way for every ride, from smoothed elevation in 2 m steps, so noisy GPS altitude in imported rides counts less.
+- No libraries in the app. Automated checks (JUnit, used only on GitHub) test the maths before every build.
+
 ## Version 0.28: resting heart rate from Health Connect
 
 - Rider settings: "Use resting heart rate from Health Connect", off until you turn it on. It then reads the last 30 days (written by Fit, Google Health or another app), on this phone only, and keeps nothing. Shows your resting heart rate now (middle value of the last 7 days) and usual (middle value of 30 days).

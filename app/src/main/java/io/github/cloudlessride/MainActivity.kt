@@ -83,7 +83,10 @@ class MainActivity : Activity() {
     private var summaryClosedFor: String? = null
     private var summaryFor: String? = null
     private var summaryMsg: String? = null
-    private var summaryUnits = ""          // rebuild the summary when the units change
+    private var summaryUnits = ""
+    /** The insight for the summary shown after Stop: worked out once per ride, off the main thread. */
+    private var insightFor: String? = null
+    private var insight: RideInsights.Report? = null          // rebuild the summary when the units change
     /** This week's long ride from the plan; null when there is no long-ride goal. */
     private var goalKm: Int? = null
     private var history: List<RideStats> = emptyList()
@@ -464,7 +467,20 @@ class MainActivity : Activity() {
         val previous = history.filter { it.startMs < st.startMs }.maxByOrNull { it.startMs }
         summaryContent.removeAllViews()
         summaryContent.addView(SummaryBuilder.build(this, st, RideState.series, RideState.goalLines,
-            RideState.routeSummary, previous, Plan.summaryLine(this, history, System.currentTimeMillis()), RideState.message))
+            RideState.routeSummary, previous, Plan.summaryLine(this, history, System.currentTimeMillis()), RideState.message,
+            insight?.takeIf { insightFor == st.name && RideInsights.enabled(this) }))
+        if (insightFor != st.name && RideInsights.enabled(this)) {
+            insightFor = st.name; insight = null
+            Thread {
+                val r = RideInsights.evaluate(this, st.name)
+                runOnUiThread {
+                    // Still showing this ride's summary: add the card
+                    if (isFinishing || isDestroyed || r == null || insightFor != st.name || summaryFor != st.name) return@runOnUiThread
+                    insight = r
+                    showSummaryOf(st)
+                }
+            }.start()
+        }
         RideState.wheelCheck?.let { summaryContent.addView(wheelCheckView(it)) }
     }
 

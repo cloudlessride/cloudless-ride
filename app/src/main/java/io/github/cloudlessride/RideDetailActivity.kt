@@ -25,11 +25,13 @@ class RideDetailActivity : Activity() {
         Thread {
             val read = try { RideReader.read(this, name) } catch (_: Exception) { null }
             val history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
-            runOnUiThread { if (!isFinishing && !isDestroyed) show(name, read, history) }
+            // Insight (test): judged only against rides before this one, as it would have been right after it
+            val insight = RideInsights.evaluate(this, name)
+            runOnUiThread { if (!isFinishing && !isDestroyed) show(name, read, history, insight) }
         }.start()
     }
 
-    private fun show(name: String, read: Pair<RideStats, RideSeries>?, history: List<RideStats>) {
+    private fun show(name: String, read: Pair<RideStats, RideSeries>?, history: List<RideStats>, insight: RideInsights.Report?) {
         body.removeAllViews()
         val saved = history.firstOrNull { it.name == name }
         if (read == null && saved == null) {
@@ -46,7 +48,7 @@ class RideDetailActivity : Activity() {
         } ?: emptyList()
         val previous = history.filter { it.startMs < stats.startMs }.maxByOrNull { it.startMs }
         body.addView(SummaryBuilder.build(this, stats, read?.second, goals, null, previous,
-            Plan.summaryLine(this, history, System.currentTimeMillis()), null))
+            Plan.summaryLine(this, history, System.currentTimeMillis()), null, insight))
         // Share this ride's file (CSV), for example with a coach, a spreadsheet or another app.
         fileUri(name)?.let { uri ->
             body.addView(android.widget.Button(this).apply {

@@ -109,9 +109,35 @@ object RideReader {
 /** Builds the visual ride summary: used after Stop and when a ride is opened from Progress. */
 object SummaryBuilder {
 
+    /** "INSIGHT (TEST)": the headline, an optional detail line, and an info button with how it was worked out. */
+    private fun insightCard(ctx: Context, r: RideInsights.Report): View {
+        val dp = ctx.resources.displayMetrics.density
+        val card = Ui.card(ctx)
+        card.addView(LinearLayout(ctx).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(Ui.text(ctx, "INSIGHT (TEST)", 12f, Ui.QUIET, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Ui.text(ctx, "\u24D8", 20f, Ui.SOFT).apply {
+                gravity = android.view.Gravity.CENTER
+                isClickable = true; isFocusable = true
+                contentDescription = "How this insight was worked out"
+                setOnClickListener { Ui.infoSheet(ctx, "Insight details", r.diagnosticsText) }
+            }, LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt()))
+        })
+        card.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.text(ctx, r.headline.orEmpty(), 16f, Color.WHITE, bold = true))
+            r.detail?.let { addView(Ui.text(ctx, it, 13f, Ui.SOFT).apply { setPadding(0, (4 * dp).toInt(), 0, 0) }) }
+            isScreenReaderFocusable = true
+            contentDescription = "Insight, test. " + r.headline + (r.detail?.let { " $it" } ?: "")
+        })
+        return card
+    }
+
+
     fun build(
         ctx: Context, st: RideStats, series: RideSeries?, goalLines: List<Pair<Boolean, String>>,
-        routeLine: String?, previous: RideStats?, planLine: String?, message: String?
+        routeLine: String?, previous: RideStats?, planLine: String?, message: String?,
+        insight: RideInsights.Report? = null
     ): LinearLayout {
         val dp = ctx.resources.displayMetrics.density
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -166,6 +192,9 @@ object SummaryBuilder {
         root.addView(tileRow(
             tile(String.format(Locale.US, "%.1f", Units.s(st.avgSpeedKmh)), "${Units.speed} average"),
             tile(String.format(Locale.US, "%.0f", Units.h(st.climbM)), "${Units.height} climbed")))
+
+        // Ride insight (test): one line, worked out on this phone from earlier rides
+        insight?.takeIf { it.headline != null }?.let { root.addView(insightCard(ctx, it), Ui.cardParams(ctx, 4)) }
 
         val chartH = (84 * dp).toInt()
         fun chartLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, chartH).apply { topMargin = (8 * dp).toInt() }
