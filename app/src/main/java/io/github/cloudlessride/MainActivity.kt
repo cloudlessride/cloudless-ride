@@ -50,6 +50,9 @@ class MainActivity : Activity() {
     private lateinit var summaryContent: LinearLayout
     private lateinit var progress: ProgressLine
     private lateinit var status: TextView
+    /** The resting heart rate note before a ride (from Health Connect, when on), or null. */
+    private lateinit var restNote: TextView
+    private var restNoteText: String? = null
     private lateinit var startBtn: Button
     private lateinit var stopBtn: Button
     private lateinit var goalsBtn: Button
@@ -208,6 +211,9 @@ class MainActivity : Activity() {
         SensorStore.migrate(this)
         bikeBtn.text = BikeStore.active(this).name
         reloadHistory()
+        // This morning's resting heart rate against the usual (Health Connect, only when turned on and allowed)
+        restNoteText = null
+        if (RestingHr.noteOn(this) && RestingHr.active(this)) RestingHr.read(this) { s -> restNoteText = s?.note }
         handler.post(refresh)
     }
     override fun onPause() {
@@ -418,6 +424,12 @@ class MainActivity : Activity() {
             }
             else -> status.visibility = View.GONE
         }
+        // Resting heart rate note: before a ride only (never during one or over the summary)
+        val note = restNoteText
+        if (!riding && !showSummary && !debugOn && note != null) {
+            if (restNote.text != note) restNote.text = note
+            restNote.visibility = View.VISIBLE
+        } else restNote.visibility = View.GONE
 
         // Keep the screen on only while riding
         if (riding != screenKeptOn) {
@@ -811,6 +823,10 @@ class MainActivity : Activity() {
             leftMargin = (6 * dp).toInt(); rightMargin = (6 * dp).toInt()
         })
 
+        restNote = TextView(this).apply {
+            setTextColor(Color.LTGRAY); textSize = 15f; setPadding(0, (8 * dp).toInt(), 0, 0); visibility = View.GONE
+        }
+        root.addView(restNote)
         status = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 15f; setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt()) }
         root.addView(status)
 

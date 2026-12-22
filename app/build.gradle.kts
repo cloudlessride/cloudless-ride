@@ -30,8 +30,8 @@ android {
         applicationId = "io.github.cloudlessride"
         minSdk = 34          // Android 14+: Health Connect is part of the system
         targetSdk = 37       // Android 17
-        versionCode = 38
-        versionName = "0.27"
+        versionCode = 39
+        versionName = "0.28"
     }
     signingConfigs {
         if (hasReleaseKey) {

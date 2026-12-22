@@ -2,6 +2,14 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.28: resting heart rate from Health Connect
+
+- Rider settings: "Use resting heart rate from Health Connect", off until you turn it on. It then reads the last 30 days (written by Fit, Google Health or another app), on this phone only, and keeps nothing. Shows your resting heart rate now (middle value of the last 7 days) and usual (middle value of 30 days).
+- Zone suggestion: when the zone from your resting heart rate now differs from yours by 3 bpm or more, Rider settings suggests the new one. Nothing changes unless you tap "Use". The Suggest form fills in your age and resting heart rate for you.
+- Year of birth (optional) in Rider settings, for that suggestion; kept on the phone and in backups.
+- Before a ride: a gentle note on the start screen when this morning's resting heart rate is 5 or more above your usual. It can be turned off; never shown during a ride.
+- Guardrails: "usual" and the note need readings on at least 7 days of the last 30, and the note needs a reading from today. If the permission is turned off in Android's settings, the switch shows off.
+
 ## Version 0.27: Cloudless Ride
 
 - New name: **Cloudless Ride** ("Cloudless" under the icon). Your rides stay on your phone, with no cloud, no account and no uploads, and the name now says so. The project moved to github.com/cloudlessride/cloudless-ride (old links redirect).
