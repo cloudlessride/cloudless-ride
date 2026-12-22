@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var summaryClosedFor: String? = null
     private var summaryFor: String? = null
     private var summaryMsg: String? = null
+    private var summaryUnits = ""          // rebuild the summary when the units change
     /** This week's long ride from the plan; null when there is no long-ride goal. */
     private var goalKm: Int? = null
     private var history: List<RideStats> = emptyList()
@@ -168,7 +169,12 @@ class MainActivity : Activity() {
         // The rider's zones (may have changed on the Rider settings screen) and the units (Display)
         Zones.load(this)
         Units.load(this)
-        if (::hrCell.isInitialized) allCells.values.forEach { it.label = it.kind.label }
+        if (::hrCell.isInitialized) {
+            allCells.values.forEach { it.label = it.kind.label }
+            // Keep the labels that show a tile's own mode
+            if (climbCell.hidden) climbCell.label = "CLIMB (hidden)"
+            if (distCell.northUp) distCell.label = "${Units.DIST} (N\u2191)"
+        }
         // The debug log switch lives in About
         debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)
         DebugLog.enabled = debugOn
@@ -368,8 +374,9 @@ class MainActivity : Activity() {
         val sum = s.summary
         val showSummary = !riding && sum != null && summaryClosedFor != sum.name
         if (showSummary) {
-            if (summaryFor != sum!!.name || summaryMsg != s.message) {
-                summaryFor = sum.name; summaryMsg = s.message
+            val units = "${Units.miles}${Units.feet}"
+            if (summaryFor != sum!!.name || summaryMsg != s.message || summaryUnits != units) {
+                summaryFor = sum.name; summaryMsg = s.message; summaryUnits = units
                 showSummaryOf(sum)
             }
             summaryBox.visibility = View.VISIBLE

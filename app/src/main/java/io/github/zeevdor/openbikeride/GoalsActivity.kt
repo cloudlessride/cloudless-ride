@@ -119,22 +119,26 @@ class GoalsActivity : Activity() {
      */
     private fun stepper(label: () -> String, step: Int, title: String, unit: String,
                         get: () -> Int, set: (Int) -> Unit): LinearLayout {
-        val value = text(label(), 26f, bold = true).apply { gravity = Gravity.CENTER }
-        fun change(by: Int) { set(get() + by); value.text = label() }
-        value.setOnClickListener { typeIn(title, unit, get()) { set(it); value.text = label() } }
+        val value = text(label(), 26f, bold = true).apply { gravity = Gravity.CENTER; contentDescription = "$title ${label()}, tap to type" }
+        fun show() { value.text = label(); value.contentDescription = "$title ${label()}, tap to type" }
+        fun change(by: Int) { set(get() + by); show() }
+        value.setOnClickListener { typeIn(title, unit, get()) { set(it); show() } }
         val big = (56 * dp).toInt()
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(repeatButton("\u2212") { n -> change(-step * n) }, LinearLayout.LayoutParams(big, big))
+            addView(repeatButton("\u2212", "Decrease $title") { n -> change(-step * n) }, LinearLayout.LayoutParams(big, big))
             addView(value, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(repeatButton("+") { n -> change(step * n) }, LinearLayout.LayoutParams(big, big))
+            addView(repeatButton("+", "Increase $title") { n -> change(step * n) }, LinearLayout.LayoutParams(big, big))
         }
     }
 
     /** Fires once on touch, then repeats while held: every 120 ms after 400 ms, 5 steps at a time after 2 s. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun repeatButton(label: String, onStep: (Int) -> Unit) = Button(this).apply {
+    private fun repeatButton(label: String, description: String, onStep: (Int) -> Unit) = Button(this).apply {
         text = label
+        contentDescription = description
+        // Screen readers activate a button with a click, not a touch: one step each time.
+        setOnClickListener { onStep(1) }
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var held = 0
         val repeat = object : Runnable {

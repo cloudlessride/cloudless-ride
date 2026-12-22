@@ -161,10 +161,13 @@ object HistoryStore {
         val known = load(ctx).map { it.name }.toSet()
         val resolver = ctx.contentResolver
         val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME)
-        // Any CSV of this app's, whatever its name; the header check in parse() keeps out non-rides.
-        val sel = "${MediaStore.Downloads.DISPLAY_NAME} LIKE '%.csv' AND ${MediaStore.Downloads.DISPLAY_NAME} NOT LIKE '%_debug.csv'"
+        // Any CSV of this app's in Downloads/OpenBikeRide, whatever its name; the header check in parse()
+        // keeps out non-rides. (Exports in Downloads itself are not ride files.)
+        val sel = "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE '%.csv' " +
+            "AND ${MediaStore.Downloads.DISPLAY_NAME} NOT LIKE '%_debug.csv'"
         var added = 0
-        resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, null, null)?.use { c ->
+        resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel,
+            arrayOf(android.os.Environment.DIRECTORY_DOWNLOADS + "/OpenBikeRide/"), null)?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1).removeSuffix(".csv")
                 if (name in known || name.endsWith("_debug")) continue

@@ -289,8 +289,8 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         }
         RideState.matcher?.let { m ->
             RideState.routeSummary = String.format(java.util.Locale.US,
-                "Route %s: %.1f of %.1f km ridden along it (%d%%)",
-                m.route.name, m.coveredM / 1000, m.route.totalM / 1000,
+                "Route %s: %.1f of %s ridden along it (%d%%)",
+                m.route.name, Units.d(m.coveredM.toDouble()), Units.dist1(m.route.totalM.toDouble()),
                 (m.coveredM * 100 / m.route.totalM).toInt().coerceAtMost(100))
         }
         RideState.series = seriesBuilder.finish(stats.seconds)

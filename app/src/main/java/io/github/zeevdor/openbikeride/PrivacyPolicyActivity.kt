@@ -26,7 +26,7 @@ class PrivacyPolicyActivity : Activity() {
             "and the phone's GPS and barometer.", 15f, Color.LTGRAY)
         text("It writes cadence readings to Health Connect on this phone, and saves each ride as a CSV file " +
             "in Downloads/OpenBikeRide on this phone. Ride files include your GPS positions.", 15f, Color.LTGRAY)
-        text("It has no internet access: it sends nothing anywhere, and shares a ride only when you tap " +
-            "\"Share last ride\" and choose where it goes.", 15f, Color.LTGRAY)
+        text("It has no internet access: it sends nothing anywhere. A ride or your rides leave the phone only when " +
+            "you choose: \"Share this ride\" on a ride in Progress, or \"Export\" in Progress, and then where it goes.", 15f, Color.LTGRAY)
     }
 }

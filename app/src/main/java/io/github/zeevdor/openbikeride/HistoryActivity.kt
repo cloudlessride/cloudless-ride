@@ -53,7 +53,8 @@ class HistoryActivity : Activity() {
         val options = listOf<Int?>(null) + Plan.goalChoicesKm()
         android.app.AlertDialog.Builder(this)
             .setTitle("Long-ride goal")
-            .setItems(options.map { it?.let { km -> Units.kmText(km) + if (km == s.goalKm) "  \u2713" else "" }
+            // Compared as shown, so 65 km (40 mi) stays ticked at "40 mi" in miles
+            .setItems(options.map { it?.let { km -> Units.kmText(km) + if (Units.kmToShown(km) == s.goalKm?.let(Units::kmToShown)) "  \u2713" else "" }
                 ?: ("Off: just record rides" + if (s.goalKm == null) "  \u2713" else "") }.toTypedArray()) { _, i ->
                 Plan.save(this, s.copy(goalKm = options[i])); render(allRides)
             }
@@ -139,6 +140,7 @@ class HistoryActivity : Activity() {
                                     try { Backup.restoreGroup(this, g, json) } catch (_: Exception) {}
                                 } }
                                 Zones.load(this)
+                                Units.load(this)   // a restored backup may switch units
                                 val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
                                 val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
                                 runOnUiThread {
@@ -613,12 +615,15 @@ class GoalBar(ctx: Context, private val goal: Int, private val longest: Double, 
 
 /** Bar chart: one bar per period, a dot for the longest ride; under each bar its heart rate zone and cadence. */
 class WeekChart(ctx: Context, private val bars: List<WeekBar>, private val onBar: ((Int) -> Unit)? = null) : View(ctx) {
-    /** Tap a bar: its period's exact numbers. */
+    /** Tap a bar: its period's exact numbers (only if the finger lifts on the bar it went down on). */
+    private var downBar = -1
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
         if (onBar == null || bars.isEmpty()) return false
-        if (e.action == android.view.MotionEvent.ACTION_UP) {
-            val i = (e.x / (width.toFloat() / bars.size)).toInt().coerceIn(0, bars.size - 1)
-            if (bars[i].totalKm > 0) { onBar.invoke(i); performClick() }
+        val i = (e.x / (width.toFloat() / bars.size)).toInt().coerceIn(0, bars.size - 1)
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> downBar = i
+            android.view.MotionEvent.ACTION_UP -> { if (i == downBar && bars[i].totalKm > 0) { onBar.invoke(i); performClick() }; downBar = -1 }
+            android.view.MotionEvent.ACTION_CANCEL -> downBar = -1
         }
         return true
     }
