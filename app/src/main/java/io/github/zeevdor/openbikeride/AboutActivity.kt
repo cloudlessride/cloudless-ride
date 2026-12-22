@@ -11,10 +11,43 @@ import android.widget.LinearLayout
 class AboutActivity : Activity() {
     private val dp by lazy { resources.displayMetrics.density }
 
+    /** The rider levels out, rides on and settles back into the icon, once; tap to see it again.
+     *  The animation and the picture come from art/open-bike-ride.svg (tools/make_graphics.py). */
+    private fun logo(): android.view.View {
+        val still = android.widget.ImageView(this).apply { setImageResource(R.drawable.about_icon) }
+        val anim = getDrawable(R.drawable.about_anim) as android.graphics.drawable.AnimatedVectorDrawable
+        val moving = android.widget.ImageView(this).apply { setImageDrawable(anim) }
+        val frame = android.widget.FrameLayout(this).apply {
+            addView(still); addView(moving)
+            contentDescription = "Open Bike Ride: a rider climbing a slope. Tap to see it ride."
+            isClickable = true
+        }
+        anim.registerAnimationCallback(object : android.graphics.drawable.Animatable2.AnimationCallback() {
+            override fun onAnimationEnd(d: android.graphics.drawable.Drawable?) {
+                // End on the drawing itself (the animated legs end close to it, not on it)
+                still.animate().alpha(1f).setDuration(250).start()
+                moving.animate().alpha(0f).setDuration(250).start()
+            }
+        })
+        fun play() {
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {   // animations turned off in Android's settings
+                still.alpha = 1f; moving.alpha = 0f; return
+            }
+            still.animate().cancel(); moving.animate().cancel()
+            still.alpha = 0f; moving.alpha = 1f
+            anim.reset(); anim.start()
+        }
+        frame.setOnClickListener { play() }
+        frame.post { play() }
+        return frame
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val body = Ui.screen(this, "About")
         fun add(v: android.view.View, top: Int = 6) = body.addView(v, Ui.cardParams(this, top))
+        body.addView(logo(), LinearLayout.LayoutParams((160 * dp).toInt(), (160 * dp).toInt()).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL; topMargin = (4 * dp).toInt() })
         add(Ui.text(this, "Open Bike Ride", 24f, bold = true), 4)
         add(Ui.text(this, AppInfo.version(this), 14f, Ui.QUIET), 0)
         add(Ui.text(this, "A bike ride app for riding for fun and getting fitter step by step. It uses open Bluetooth " +

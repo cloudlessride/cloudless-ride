@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Open Bike Ride on the About screen, after its animation.
+     Made by tools/make_graphics.py from art/open-bike-ride.svg: edit the drawing, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="1000"
+    android:viewportHeight="1000">
+    <group android:scaleX="0.91808" android:scaleY="0.91808" android:translateX="46.13" android:translateY="8.94">
+        <path
+            android:pathData="M 144 826 C 350 810, 610 692, 855 676"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="29"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="miter" />
+        <path
+            android:pathData="M207,654 a105,105 0 1,0 210,0 a105,105 0 1,0 -210,0 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="39"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="miter" />
+        <path
+            android:pathData="M580,559 a105,105 0 1,0 210,0 a105,105 0 1,0 -210,0 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="39"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="miter" />
+        <path
+            android:pathData="M312,654 L386,498"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="32"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M312,654 L474,625 L585,421"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="32"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M572,405 L584,435 L500,466 L480,439 Z"
+            android:fillColor="#89B4FA" />
+        <path
+            android:pathData="M552,376 L685,559"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="32"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M458,250 a44,44 0 1,0 88,0 a44,44 0 1,0 -88,0 Z"
+            android:fillColor="#89B4FA" />
+        <path
+            android:pathData="M356,412 L431,326"
+            android:fillColor="#89B4FA"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="85"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M447,309 L502,372 L581,365"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="39"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M348,428 L458,476 L472,614"
+            android:strokeColor="#89B4FA"
+            android:strokeWidth="48"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

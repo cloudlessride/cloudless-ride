@@ -102,24 +102,23 @@ class MainActivity : Activity() {
         Units.load(this)
         lowestRefreshRate()
         setContentView(buildUi())
-        if (savedInstanceState == null) holdSplash()
+        holdSplash()
         val missing = missingPermissions()
         if (missing.isNotEmpty()) requestPermissions(missing, 1) else askHealthConnect()
     }
 
-    /** On a cold start, keep the splash screen until its animation (0.6 s from the tap) has played.
-     *  Later starts (the app still in memory) show no splash and aren't held. */
+    /** Whenever Android shows the splash screen (the app opening fresh, also while still in memory), keep it
+     *  until its animation has played, then fade it out. The app draws underneath meanwhile. */
     private fun holdSplash() {
-        val until = android.os.Process.getStartRequestedUptimeMillis() + SPLASH_MS
-        if (android.os.SystemClock.uptimeMillis() >= until) return
-        val content = findViewById<View>(android.R.id.content)
-        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (android.os.SystemClock.uptimeMillis() < until) return false   // not yet: Android asks again next frame
-                content.viewTreeObserver.removeOnPreDrawListener(this)
-                return true
-            }
-        })
+        splashScreen.setOnExitAnimationListener { view ->
+            val start = view.iconAnimationStart
+            val length = view.iconAnimationDuration
+            val left = if (start != null && length != null)
+                java.time.Duration.between(java.time.Instant.now(), start.plus(length)).toMillis() else 0L
+            view.postDelayed({
+                view.animate().alpha(0f).setDuration(150).withEndAction { view.remove() }.start()
+            }, left.coerceIn(0L, SPLASH_MS))
+        }
     }
 
     /** Pick the slowest refresh rate at the current resolution (60 Hz on the Pixel 7). */
@@ -679,7 +678,10 @@ class MainActivity : Activity() {
             if (RideState.recording) ". It applies from the next ride." else ""))
     }
 
-    private companion object { const val PICK_ROUTE = 10; const val SPLASH_MS = 600L }
+    private companion object {
+        const val PICK_ROUTE = 10
+        const val SPLASH_MS = 600L   // the splash animation's length
+    }
 
     private fun buildUi(): LinearLayout {
         debugOn = getSharedPreferences("app", 0).getBoolean("debug", false)
