@@ -2,6 +2,13 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.30: faster, and ride insights (test), part 2
+
+- Ride index: what the app knows about each ride (its summary for Progress and its insight numbers) now lives in one table in the app's private storage (SQLite, built into Android; no library). Each ride file is read once, and again only if it changes; a file that can't be read is remembered rather than read again on every visit. Your ride files in Downloads stay the source of truth: the table can always be rebuilt from them. history.csv moves in once (kept as history.csv.old for this version).
+- Progress opens at once with what's known, then checks for new or changed ride files in the background and redraws only if it found any. The ride list shows the newest 15, then 30 more at a time.
+- A ride opens with its summary straight away; the insight card is added when ready.
+- The ride index is brought up to date in the background after the app starts, so the first ride you open doesn't wait.
+
 ## Version 0.29: ride insights (test), part 1
 
 - Ride summary: an "INSIGHT (TEST)" card with one calm line about the ride, worked out on this phone from your earlier rides with simple statistics. Its info button shows how it was worked out.
