@@ -8,6 +8,7 @@ Newest first. Versions up to 0.14 were called RideCadence.
 - Everything shown follows them: ride screen tiles and labels (MPH, MI, CLIMBED FT…), goals (set and shown in your units), the long-ride goal (choices of 10 to 125 miles), the ride summary and its charts and map scale, Progress, routes and the off-route banner.
 - Only the screen changes: ride files, history, backups, exports and Health Connect stay metric, so switching never changes your data. Wheel size stays in mm (a measured roll-out length); tyre names stay as the tyre industry writes them.
 - Fixes before release: restored backups apply their units at once; the CLIMB (hidden) and north-up labels survive returning to the ride screen; the long-ride goal stays ticked in miles; the route line in the summary follows the units; the summary redraws after a unit change; a chart bar opens only if tapped on the same bar.
+- Records in Progress open the ride that set them.
 - Goals steppers work with TalkBack and say what they change. The privacy text names "Share this ride" and "Export". Progress no longer opens exported tables in Downloads while looking for rides.
 
 ## Version 0.24.1: chart numbers on tap

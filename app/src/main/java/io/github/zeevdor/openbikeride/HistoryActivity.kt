@@ -445,23 +445,31 @@ class HistoryActivity : Activity() {
         fun on(r: RideStats) = dateOf(r.startMs).format(rdf)
         body.addView(Ui.section(this, "Records"))
         val rec = Ui.card(this)
-        fun record(label: String, value: String, date: String) {
+        // Each record opens the ride that set it
+        fun record(label: String, value: String, date: String, ride: RideStats) {
             rec.addView(LinearLayout(this).apply {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+                minimumHeight = (48 * dp).toInt()
+                isClickable = true
+                setOnClickListener {
+                    startActivity(android.content.Intent(this@HistoryActivity, RideDetailActivity::class.java)
+                        .putExtra(RideDetailActivity.EXTRA_NAME, ride.name))
+                }
                 addView(Ui.text(context, label, 14f, Ui.SOFT), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END
                     addView(Ui.text(context, value, 17f, bold = true).apply { gravity = android.view.Gravity.END })
                     addView(Ui.text(context, date, 12f, Ui.QUIET).apply { gravity = android.view.Gravity.END })
                 })
-                contentDescription = "$label $value, $date"
+                addView(Ui.text(context, "\u203A", 18f, Ui.QUIET).apply { setPadding((10 * dp).toInt(), 0, 0, 0) })
+                contentDescription = "$label $value, $date. Opens the ride."
                 isScreenReaderFocusable = true
             })
         }
-        rides.maxByOrNull { it.distanceM }?.let { record("Longest ride", Units.dist1(it.distanceM), on(it)) }
-        rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { record("Most climb", Units.height0(it.climbM), on(it)) }
-        rides.maxByOrNull { it.seconds }?.let { record("Longest time", hm(it.seconds), on(it)) }
+        rides.maxByOrNull { it.distanceM }?.let { record("Longest ride", Units.dist1(it.distanceM), on(it), it) }
+        rides.maxByOrNull { it.climbM }?.takeIf { it.climbM >= 1 }?.let { record("Most climb", Units.height0(it.climbM), on(it), it) }
+        rides.maxByOrNull { it.seconds }?.let { record("Longest time", hm(it.seconds), on(it), it) }
         body.addView(rec, Ui.cardParams(this, 4))
 
         // Chart by week, month or year: bar = total, dot = longest ride; under each bar the heart rate zone and cadence
