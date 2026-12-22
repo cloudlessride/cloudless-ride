@@ -109,20 +109,14 @@ class RideStats(val name: String, val startMs: Long) {
 const val RIDE_HEADER = "time,elapsed_s"
 
 object HistoryStore {
-    private fun file(ctx: Context) = File(ctx.filesDir, "history.csv")
+    // Kept in the ride index (RideIndex): one summary per ride. history.csv, its old home, is moved in once.
 
-    @Synchronized
-    fun load(ctx: Context): List<RideStats> {
-        val f = file(ctx)
-        if (!f.exists()) return emptyList()
-        return f.readLines().mapNotNull { RideStats.fromLine(it) }
-            .distinctBy { it.name }.sortedBy { it.startMs }
-    }
+    fun load(ctx: Context): List<RideStats> =
+        RideIndex.summaries(ctx).mapNotNull { RideStats.fromLine(it) }.distinctBy { it.name }.sortedBy { it.startMs }
 
-    @Synchronized
     fun append(ctx: Context, s: RideStats) {
         if (s.seconds < 60) return  // ignore accidental Start/Stop
-        file(ctx).appendText(s.toLine() + "\n")
+        RideIndex.putSummary(ctx, s.name, s.toLine())
     }
 
     /**
@@ -134,6 +128,7 @@ object HistoryStore {
         val rides = load(ctx)
         val resolver = ctx.contentResolver
         var done = 0; var missing = 0
+        val updated = ArrayList<Pair<String, String>>()
         for (r in rides) {
             val id = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
                 "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
@@ -142,47 +137,23 @@ object HistoryStore {
             val fresh = id?.let {
                 try {
                     resolver.openInputStream(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, it))
-                        ?.bufferedReader()?.use { b -> parse(r.name, b.readLines()) }
+                        ?.bufferedReader()?.use { b -> parseFile(r.name, b.readLines()) }
                 } catch (_: Exception) { null }
             }
             if (fresh == null) { missing++; continue }
             r.takeZoneCounts(fresh); done++
+            updated.add(r.name to r.toLine())
         }
-        // Write a new file and swap it in, so an interruption can't leave half a history.
-        val tmp = File(ctx.filesDir, "history.csv.tmp")
-        tmp.writeText(rides.joinToString("") { it.toLine() + "\n" })
-        if (!tmp.renameTo(file(ctx))) { file(ctx).writeText(tmp.readText()); tmp.delete() }
+        // All or nothing, so an interruption can't leave half the rides recounted.
+        RideIndex.putSummaries(ctx, updated)
         return done to missing
     }
 
-    /** Summarise ride files that aren't in the history yet. Runs off the main thread. */
-    @Synchronized
-    fun backfill(ctx: Context): Int {
-        val known = load(ctx).map { it.name }.toSet()
-        val resolver = ctx.contentResolver
-        val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME)
-        // Any CSV of this app's in Downloads/CloudlessRide, whatever its name; the header check in parse()
-        // keeps out non-rides. (Exports in Downloads itself are not ride files.)
-        val sel = "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE '%.csv' " +
-            "AND ${MediaStore.Downloads.DISPLAY_NAME} NOT LIKE '%_debug.csv'"
-        var added = 0
-        resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel,
-            arrayOf(android.os.Environment.DIRECTORY_DOWNLOADS + "/CloudlessRide/"), null)?.use { c ->
-            while (c.moveToNext()) {
-                val name = c.getString(1).removeSuffix(".csv")
-                if (name in known || name.endsWith("_debug")) continue
-                val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0))
-                val stats = try {
-                    resolver.openInputStream(uri)?.bufferedReader()?.use { parse(name, it.readLines()) }
-                } catch (_: Exception) { null }
-                if (stats != null) { append(ctx, stats); added++ }
-            }
-        }
-        return added
-    }
+    /** Summarise ride files that aren't known yet (each file is read once). Runs off the main thread. */
+    fun backfill(ctx: Context): Int = RideIndex.sync(ctx)
 
     /** Rebuild the totals from a ride file. Files with gaps (from the 0.5 bug) are skipped. */
-    private fun parse(name: String, lines: List<String>): RideStats? {
+    fun parseFile(name: String, lines: List<String>): RideStats? {
         if (lines.firstOrNull()?.startsWith(RIDE_HEADER) != true) return null
         val bikeCol = lines[0].split(',').indexOf("bike")
         val rows = lines.drop(1).map { it.split(',') }.filter { it.size >= 9 }

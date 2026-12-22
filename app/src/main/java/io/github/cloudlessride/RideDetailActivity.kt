@@ -25,9 +25,11 @@ class RideDetailActivity : Activity() {
         Thread {
             val read = try { RideReader.read(this, name) } catch (_: Exception) { null }
             val history = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
-            // Insight (test): judged only against rides before this one, as it would have been right after it
+            runOnUiThread { if (!isFinishing && !isDestroyed) show(name, read, history, null) }
+            // Then the insight (test), judged only against rides before this one, as it would have been right
+            // after it; added when ready, so the summary never waits for it
             val insight = RideInsights.evaluate(this, name)
-            runOnUiThread { if (!isFinishing && !isDestroyed) show(name, read, history, insight) }
+            if (insight != null) runOnUiThread { if (!isFinishing && !isDestroyed) show(name, read, history, insight) }
         }.start()
     }
 

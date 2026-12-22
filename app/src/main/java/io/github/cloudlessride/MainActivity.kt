@@ -109,6 +109,8 @@ class MainActivity : Activity() {
         lowestRefreshRate()
         setContentView(buildUi())
         holdSplash()
+        // Bring the ride index up to date in the background, so Progress and rides open without waiting
+        if (!RideState.recording) RideIndex.syncInBackground(this)
         val missing = missingPermissions()
         if (missing.isNotEmpty()) requestPermissions(missing, 1) else askHealthConnect()
     }

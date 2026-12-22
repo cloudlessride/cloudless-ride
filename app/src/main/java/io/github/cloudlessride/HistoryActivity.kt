@@ -34,15 +34,19 @@ class HistoryActivity : Activity() {
         Units.load(this)
         body = Ui.screen(this, "Progress") { progressInfo() }
         text("Reading rides...", 15f)
-        // Older ride files are summarised once, off the main thread.
+        // Draw at once from what the app knows, then look for new or changed ride files (each read once)
+        // and redraw only if that found any.
         Thread {
-            try { HistoryStore.backfill(this) } catch (_: Exception) {}
-            val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
-            runOnUiThread { if (!isFinishing && !isDestroyed) render(rides) }
+            val known = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
+            runOnUiThread { if (!isFinishing && !isDestroyed) render(known) }
+            val added = try { HistoryStore.backfill(this) } catch (_: Exception) { 0 }
+            if (added > 0) {
+                val rides = try { HistoryStore.load(this) } catch (_: Exception) { known }
+                runOnUiThread { if (!isFinishing && !isDestroyed) render(rides) }
+            }
         }.start()
     }
 
-    private var showAll = false
 
     enum class Period(val title: String, val unit: String) { WEEKS("Weeks", "week"), MONTHS("Months", "month"), YEARS("Years", "year") }
     private var period = Period.WEEKS
@@ -85,7 +89,7 @@ class HistoryActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Show rides of")
             .setItems(options.map { bikeLabel(it) }.toTypedArray()) { _, i ->
-                bikeFilter = options[i]; showAll = false; render(allRides)
+                bikeFilter = options[i]; render(allRides)
             }
             .show()
     }
@@ -549,8 +553,10 @@ class HistoryActivity : Activity() {
         body.addView(Ui.section(this, "Rides"))
         val df = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.getDefault())
         val newestFirst = rides.reversed()
-        val shown = if (showAll) newestFirst else newestFirst.take(15)
-        for (r in shown) {
+        // The newest 15, then 30 more at a time, added in place (no redraw of the whole screen)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(list)
+        fun addRide(r: RideStats) {
             val date = Instant.ofEpochMilli(r.startMs).atZone(zone).format(df)
             val card = Ui.card(this).apply {
                 isClickable = true
@@ -589,11 +595,21 @@ class HistoryActivity : Activity() {
             })
             card.contentDescription = "$date$bikeTag, $line" +
                 (if (r.hrCount > 0) ", heart rate in zone ${r.pct(r.hrIn, r.hrCount)} percent" else "") + ", $extra" + (goals?.let { ", $it" } ?: "")
-            body.addView(card, Ui.cardParams(this, 8))
+            list.addView(card, Ui.cardParams(this, 8))
         }
-        if (newestFirst.size > shown.size) {
-            body.addView(Ui.pillRow(this, listOf(Ui.pill(this, "Show all ${newestFirst.size} rides", null) { showAll = true; render(everyRide) })))
+        var shownCount = 0
+        val moreRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun showMore() {
+            val next = newestFirst.drop(shownCount).take(if (shownCount == 0) 15 else 30)
+            next.forEach { addRide(it) }
+            shownCount += next.size
+            moreRow.removeAllViews()
+            val left = newestFirst.size - shownCount
+            if (left > 0) moreRow.addView(Ui.pillRow(this, listOf(
+                Ui.pill(this, "Show ${minOf(30, left)} more ($left not shown)", null) { showMore() })))
         }
+        showMore()
+        body.addView(moreRow)
         body.addView(View(this), LinearLayout.LayoutParams(1, (24 * dp).toInt()))
     }
 

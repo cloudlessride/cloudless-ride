@@ -1,12 +1,7 @@
 package io.github.cloudlessride
 
-import android.content.ContentUris
 import android.content.Context
-import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import org.json.JSONObject
-import java.io.File
 import java.time.Instant
 import java.util.Locale
 import kotlin.math.abs
@@ -28,6 +23,7 @@ import kotlin.math.sqrt
  *     within what it has seen, and the difference is both practical and clear; otherwise a single-ride note
  *     (cardiac drift, climbing cadence, time in zone) or how far learning has got.
  *
+ * Each ride's numbers are kept in the ride index (RideIndex), worked out once per file.
  * Also, for the diagnostics only: how much heart rate trails speed and cadence on each ride (never shown on
  * the ride screen, never used for the headline). All maths is metric; text goes through [Units].
  * The pure parts (fitting, lags, interpreting) use no Android, so they can be checked off the phone.
@@ -580,68 +576,25 @@ object RideInsights {
 
     // ---- On the phone: cache, evaluation, status ------------------------------------------------------
 
-    private const val CACHE = "insights_cache.json"
-    private val RIDE_DIR = Environment.DIRECTORY_DOWNLOADS + "/CloudlessRide/"
-
     fun enabled(ctx: Context) = ctx.getSharedPreferences("app", 0).getBoolean("insights", true)
     fun setEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences("app", 0).edit().putBoolean("insights", on).apply()
 
     private fun zones() = ZoneSet(Zones.HR_LOW, Zones.HR_HIGH, Zones.CADENCE_LOW, Zones.CADENCE_HIGH)
 
-    private class RideFile(val name: String, val uri: Uri, val size: Long, val modified: Long)
-
-    private fun rideFiles(ctx: Context): List<RideFile> {
-        val out = mutableListOf<RideFile>()
-        ctx.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_MODIFIED),
-            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE '%.csv' " +
-                "AND ${MediaStore.Downloads.DISPLAY_NAME} NOT LIKE '%_debug.csv'",
-            arrayOf(RIDE_DIR), null)?.use { c ->
-            while (c.moveToNext()) out.add(RideFile(c.getString(1).removeSuffix(".csv"),
-                ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)), c.getLong(2), c.getLong(3)))
-        }
-        return out
-    }
-
     /**
-     * Every ride's features: from the cache when the file, zones and engine are unchanged, otherwise read from
-     * the file. Rides whose file is gone drop out. Call off the main thread.
+     * Every ride's insight numbers, from the ride index; new or changed ride files are read first (each once).
+     * Call off the main thread.
      */
-    @Synchronized
     fun allFeatures(ctx: Context): Map<String, RideFeatures> {
+        RideIndex.sync(ctx)
         Zones.load(ctx)
-        val z = zones()
-        val file = File(ctx.filesDir, CACHE)
-        val cached = try {
-            JSONObject(file.readText()).takeIf { it.optInt("version") == MODEL_VERSION && it.optString("zones") == z.signature }
-                ?.optJSONObject("rides")
-        } catch (_: Exception) { null }
-        val out = LinkedHashMap<String, RideFeatures>()
-        val rides = JSONObject()
-        var changed = cached == null
-        for (rf in rideFiles(ctx)) {
-            val c = cached?.optJSONObject(rf.name)
-            var f = if (c != null && c.optLong("size") == rf.size && c.optLong("mod") == rf.modified)
-                runCatching { fromJson(rf.name, c.getJSONObject("f")) }.getOrNull() else null
-            if (f == null) {
-                changed = true
-                f = try {
-                    ctx.contentResolver.openInputStream(rf.uri)?.bufferedReader()?.useLines { parse(it) }
-                        ?.let { extractFeatures(rf.name, it, z) }
-                } catch (_: Exception) { null }
-            }
-            if (f != null) {
-                out[rf.name] = f
-                try { rides.put(rf.name, JSONObject().put("size", rf.size).put("mod", rf.modified).put("f", toJson(f))) }
-                catch (_: Exception) {}   // not cached this time; read from its file again next time
-            }
-        }
-        if (cached != null && cached.length() != rides.length()) changed = true
-        if (changed) try {
-            file.writeText(JSONObject().put("version", MODEL_VERSION).put("zones", z.signature).put("rides", rides).toString())
-        } catch (_: Exception) {}
-        return out
+        return RideIndex.features(ctx, RideIndex.featuresKey()).mapNotNull { (name, json) ->
+            runCatching { fromJson(name, JSONObject(json)) }.getOrNull()?.let { name to it }
+        }.toMap()
     }
+
+    /** As stored in the ride index. */
+    fun featuresJson(f: RideFeatures): String = toJson(f).toString()
 
     /** The report for one ride, judged only against earlier rides on its bike; null when off or unreadable. */
     fun evaluate(ctx: Context, rideName: String): Report? {
@@ -653,9 +606,9 @@ object RideInsights {
         } catch (_: Exception) { null }
     }
 
-    @Synchronized
+    /** Works out every ride's insight numbers again from its file. */
     fun rebuildCache(ctx: Context): Int {
-        File(ctx.filesDir, CACHE).delete()
+        RideIndex.clearFeatures(ctx)
         return allFeatures(ctx).size
     }
 
