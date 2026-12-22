@@ -2,6 +2,14 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.27: Cloudless Ride
+
+- New name: **Cloudless Ride** ("Cloudless" under the icon). Your rides stay on your phone, with no cloud, no account and no uploads, and the name now says so. The project moved to github.com/cloudlessride/cloudless-ride (old links redirect).
+- New app ID `io.github.cloudlessride`, ready for F-Droid and Google Play. It installs as a new app next to Open Bike Ride: move your data with a backup (Progress > Export > Backup in the old app, then Import in the new one). Steps in the README.
+- Rides are saved in Downloads/CloudlessRide; exports and backups are named cloudless-ride-…. Backups from Open Bike Ride still import, with their rides, settings and sensors.
+- Splash and About animations: a small cloud behind the rider drifts off and fades as the road levels out. The ride ends cloudless. The icon is unchanged.
+- The APK is now cloudless-ride-vX.apk. The drawing is art/cloudless-ride.svg.
+
 ## Version 0.26: choose your records, splash screen, one drawing
 
 - Progress: choose which records to show (Choose records). Longest ride, longest time, fastest average speed (rides of 10 km or more) and most climb are on to start; highest average cadence (rides of 30 minutes or more, with at least 10 minutes of cadence), most time in heart rate zone, biggest week, biggest month and longest streak (weeks in a row with a ride) can be added. A ride record opens its ride; a week, month or streak opens its numbers.

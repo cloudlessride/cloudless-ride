@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds every graphic of the app from one drawing: art/open-bike-ride.svg.
+"""Builds every graphic of the app from one drawing: art/cloudless-ride.svg.
 
     python3 tools/make_graphics.py                  # writes the files below
     python3 tools/make_graphics.py --preview a.gif  # also a GIF of the splash, as the app plays it
@@ -20,7 +20,7 @@ front-fork, head, torso, arm, leg. Change the shapes freely; keep the ids and th
 
 The splash animation (0.6 s, then pedalling on the flat until the app is ready):
 the rider pedals, the body dips twice per crank turn, the hands stay on the bar, speed lines slide
-back, and the climb levels out. Android plays it on its render thread, which animates numbers
+back, the climb levels out, and a small cloud behind the rider drifts off and fades: the ride ends cloudless. Android plays it on its render thread, which animates numbers
 (rotations, positions, opacity) frame by frame but morphs shapes only from start to end. So the
 legs and arms are jointed: thigh and shin (upper arm and forearm) are lines in nested groups that
 rotate at the hip and knee (shoulder and elbow).
@@ -29,7 +29,7 @@ import math, os, re, shutil, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SVG = os.path.join(ROOT, "art", "open-bike-ride.svg")
+SVG = os.path.join(ROOT, "art", "cloudless-ride.svg")
 RES = os.path.join(ROOT, "app", "src", "main", "res", "drawable")
 NS = {"s": "http://www.w3.org/2000/svg"}
 
@@ -134,8 +134,8 @@ def launcher(mono):
     body = "".join(vd_path(EL[i], mono=mono, indent="        ") for i in ORDER)
     note = "One colour: Pixel themed icons tint it." if mono else "Colour."
     return f'''<?xml version="1.0" encoding="utf-8"?>
-<!-- Open Bike Ride launcher icon. {note}
-     Made by tools/make_graphics.py from art/open-bike-ride.svg: edit the drawing, not this file. -->
+<!-- Cloudless Ride launcher icon. {note}
+     Made by tools/make_graphics.py from art/cloudless-ride.svg: edit the drawing, not this file. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -227,6 +227,31 @@ def road_d(lv):
     c2 = (RC2[0], RC2[1] + lv * (on_line(RC2[0])[1] - RC2[1]))
     return f"M{R0[0]:g},{R0[1]:g} C{c1[0]:.1f},{c1[1]:.1f} {c2[0]:.1f},{c2[1]:.1f} {R3[0]:g},{R3[1]:g}"
 
+# The cloud (the name: the ride ends cloudless). It sits up and to the left of the rider's back, clear of it,
+# stays a moment, then drifts back and fades out by the time the road is flat. Viewport units (not scaled with
+# the bike), kept inside the circle Android shows. Never on the icon itself.
+CLOUD_COLOUR = "#E8EEF8"
+CLOUD_AT, CLOUD_SCALE = (360.0, 240.0), 0.95
+CLOUD_DRIFT = (-150.0, 6.0)      # how far it moves while the road levels
+CLOUD_HOLD, CLOUD_ALPHA = 0.2, 0.92
+
+def cloud_d():
+    """The cloud as one shape: three puffs on a rounded base, all drawn the same way round so they merge."""
+    k, (ox, oy) = CLOUD_SCALE, CLOUD_AT
+    P = lambda x, y: f"{ox + x * k:.1f},{oy + y * k:.1f}"
+    def circle(cx, cy, r):
+        return f"M{P(cx - r, cy)} a{r * k:.1f},{r * k:.1f} 0 1,0 {2 * r * k:.1f},0 a{r * k:.1f},{r * k:.1f} 0 1,0 {-2 * r * k:.1f},0 Z"
+    x, y, w, h, r = -60, 2, 122, 30, 15
+    rr = f"{r * k:.1f},{r * k:.1f} 0 0,0"
+    base = (f"M{P(x + w - r, y)} L{P(x + r, y)} A{rr} {P(x, y + r)} L{P(x, y + h - r)} A{rr} {P(x + r, y + h)} "
+            f"L{P(x + w - r, y + h)} A{rr} {P(x + w, y + h - r)} L{P(x + w, y + r)} A{rr} {P(x + w - r, y)} Z")
+    return " ".join([circle(-34, 4, 26), circle(2, -14, 34), circle(38, 4, 24), base])
+
+def cloud_state(t):
+    e = ease(min(1.0, t / DUR))
+    fade = 1 - ease(min(1.0, max(0.0, (t - CLOUD_HOLD) / (DUR - CLOUD_HOLD))))
+    return {"cloud_x": CLOUD_DRIFT[0] * e, "cloud_y": CLOUD_DRIFT[1] * e, "cloud_a": CLOUD_ALPHA * fade}
+
 def dash_d(i):
     y, l, _ = DASHES[i]; x = 250
     return f"M{x},{y:.1f} L{x - l},{y - SLOPE * l:.1f}"
@@ -276,7 +301,7 @@ def animation(kind):
             times.sort()
         out = []
         for t in times:
-            v = state(t, lv_at)[key]
+            v = cloud_state(t)[key] if key.startswith("cloud") else state(t, lv_at)[key]
             if key.startswith("dash") and abs(((2 * t / TURN + DASHES[int(key[4])][2]) % 1) - 1) < 0.002:
                 v = {"x": -DASH_RUN, "y": -DASH_RUN * SLOPE, "a": 0.0}[key[-1]]
             out.append(((t - t0) / dur, v))
@@ -312,6 +337,11 @@ def animation(kind):
     if kind == "about":   # and back onto the climb
         lvl += tilt("rotation", f"{LEVEL:g}", 0, DUR + ABOUT_FLAT, ABOUT_BACK)
         road += tilt("pathData", road_d(1), road_d(0), DUR + ABOUT_FLAT, ABOUT_BACK, path)
+    def once(key, prop):   # the cloud: over the levelling only, then it stays gone
+        return (f'        <objectAnimator android:duration="{int(DUR * 1000)}" android:interpolator="@android:interpolator/linear">\n'
+                + keyframes(prop, series(key, 0.0, DUR)) + "        </objectAnimator>\n")
+    target("cloud", ind(once("cloud_x", "translateX") + once("cloud_y", "translateY"), 8))
+    target("cloud_shape", ind(once("cloud_a", "fillAlpha"), 8))
     target("level", ind(lvl, 16))
     target("road", ind(road, 16))
     for name, key, prop in [("upper", "lean", "rotation"), ("upper_move", "bob", "translateY"), ("hips", "bob", "translateY"), ("hips_near", "bob", "translateY"),
@@ -348,6 +378,9 @@ def animation(kind):
             android:height="{size}dp"
             android:viewportWidth="1000"
             android:viewportHeight="1000">
+    <group android:name="cloud">
+        <path android:name="cloud_shape" android:pathData="{cloud_d()}" android:fillColor="{CLOUD_COLOUR}" android:fillAlpha="{CLOUD_ALPHA}" />
+    </group>
     <group android:scaleX="{s:.5f}" android:scaleY="{s:.5f}" android:translateX="{tx:.2f}" android:translateY="{ty:.2f}">
     <group android:name="level" android:pivotX="{PIVOT[0]:g}" android:pivotY="{PIVOT[1]:g}">
 {dashes}        <group android:name="hips">
@@ -368,8 +401,8 @@ def animation(kind):
     </group>
 </vector>'''
     return f'''<?xml version="1.0" encoding="utf-8"?>
-<!-- Open Bike Ride {"splash animation: " + format(DUR, "g") + " s, then pedalling on the flat until the app is ready" if kind == "splash" else "About screen animation: " + format(ABOUT_LEN, "g") + " s, once, ending on the climb like the icon (then the screen shows about_icon)"}.
-     Made by tools/make_graphics.py from art/open-bike-ride.svg: edit the drawing or the script, not this file. -->
+<!-- Cloudless Ride {"splash animation: " + format(DUR, "g") + " s, then pedalling on the flat until the app is ready" if kind == "splash" else "About screen animation: " + format(ABOUT_LEN, "g") + " s, once, ending on the climb like the icon (then the screen shows about_icon)"}.
+     Made by tools/make_graphics.py from art/cloudless-ride.svg: edit the drawing or the script, not this file. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt">
     <aapt:attr name="android:drawable">
@@ -383,8 +416,8 @@ def about_icon():
     s, tx, ty = splash_fit()
     body = "".join(vd_path(EL[i], indent="        ") for i in ORDER)
     return f'''<?xml version="1.0" encoding="utf-8"?>
-<!-- Open Bike Ride on the About screen, after its animation.
-     Made by tools/make_graphics.py from art/open-bike-ride.svg: edit the drawing, not this file. -->
+<!-- Cloudless Ride on the About screen, after its animation.
+     Made by tools/make_graphics.py from art/cloudless-ride.svg: edit the drawing, not this file. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="160dp"
     android:height="160dp"
@@ -417,7 +450,9 @@ def preview(path):
         dash = "".join(f'<path d="{dash_d(j)}" transform="translate({v[f"dash{j}_x"]:.1f} {v[f"dash{j}_y"]:.1f})" stroke="{BLUE}" '
                        f'stroke-width="16" stroke-linecap="round" opacity="{v[f"dash{j}_a"]:.2f}"/>' for j in range(len(DASHES)))
         statics = "".join(ET.tostring(EL[x], encoding="unicode") for x in ("wheels", "bike-frame"))
+        cs = cloud_state(t)
         svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="#000"/>
+<path d="{cloud_d()}" transform="translate({cs["cloud_x"]:.1f} {cs["cloud_y"]:.1f})" fill="{CLOUD_COLOUR}" opacity="{cs["cloud_a"]:.3f}"/>
 <g transform="translate({tx:.2f} {ty:.2f}) scale({s:.5f}) rotate({v["level"]:.2f} {PIVOT[0]} {PIVOT[1]})">{dash}{leg_svg(v, "far", FAR, hip)}
 <path d="{road_d(lv)}" fill="none" stroke="{BLUE}" stroke-width="29" stroke-linecap="round"/>{statics}
 <circle cx="{hd[0]:.1f}" cy="{hd[1]:.1f}" r="44" fill="{BLUE}"/>

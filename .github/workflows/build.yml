@@ -94,7 +94,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
-          mv app/build/outputs/apk/release/*.apk "open-bike-ride-${TAG}.apk"
+          mv app/build/outputs/apk/release/*.apk "cloudless-ride-${TAG}.apk"
 
       - name: Remove the key file
         if: always()
@@ -104,4 +104,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          files: open-bike-ride-*.apk
+          files: cloudless-ride-*.apk
