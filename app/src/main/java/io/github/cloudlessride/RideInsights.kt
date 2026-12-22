@@ -95,8 +95,12 @@ object RideInsights {
     data class Report(
         val rideName: String, val bike: String, val headline: String?, val detail: String?, val kind: Kind,
         val primarySuppressedReason: String?, val expectedHr: Double?, val actualHr: Double?, val deltaBpm: Double?,
-        val model: BaselineModel?, val features: RideFeatures?, val diagnosticsText: String,
-    )
+        val model: BaselineModel?, val features: RideFeatures, val trainingCount: Int, val trainingImported: Int,
+    ) {
+        /** Written when asked for (the card's info button), so it is always in the units chosen now. */
+        val diagnosticsText: String
+            get() = diagnostics(features, model, primarySuppressedReason, expectedHr, actualHr, trainingCount, trainingImported)
+    }
 
     // ---- Reading a ride file (never changed) --------------------------------------------------------------
 
@@ -507,7 +511,7 @@ object RideInsights {
                         "${if (delta < 0) "lower" else "higher"} than usual for this pace and climbing on this bike."
                     val detail = "Usual for a ride like this: about ${e.roundToInt()} bpm, from ${model.qualifyingCount} earlier rides."
                     return Report(current.name, current.bike, headline, detail, Kind.BASELINE_DELTA, null, e, actual, delta,
-                        model, current, diagnostics(current, model, null, e, actual))
+                        model, current, model.qualifyingCount, model.importedCount)
                 }
                 reason = "within_normal"
             }
@@ -534,7 +538,7 @@ object RideInsights {
         }
         return Report(current.name, current.bike, headline, detail, kind, reason, expected, actual,
             if (expected != null && actual != null) actual - expected else null,
-            model, current, diagnostics(current, model, reason, expected, actual, training))
+            model, current, training.size, training.count { it.imported })
     }
 
     // ---- Diagnostics (behind the card's info button) -------------------------------------------------
@@ -547,11 +551,9 @@ object RideInsights {
     private fun lagText(s: Int?, r: Double?) = if (s == null) "inconclusive" else "$s s (r ${f2(r)})"
 
     fun diagnostics(f: RideFeatures, m: BaselineModel?, reason: String?, expected: Double?, actual: Double?,
-                    training: List<RideFeatures>? = null): String = buildString {
+                    count: Int, imported: Int): String = buildString {
         append("Bike: ${if (f.bike.isEmpty()) "No bike" else f.bike}\n")
         append("Engine version $MODEL_VERSION\n\n")
-        val count = m?.qualifyingCount ?: training?.size ?: 0
-        val imported = m?.importedCount ?: training?.count { it.imported } ?: 0
         append("Earlier qualifying rides on this bike: $count (imported from files: $imported)\n")
         if (m != null) {
             append("Climb term used: ${if (m.usedClimbFeature) "yes" else "no (climb rates too alike)"}\n")
