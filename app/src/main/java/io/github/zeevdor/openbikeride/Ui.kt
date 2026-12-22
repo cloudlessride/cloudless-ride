@@ -107,8 +107,7 @@ object Ui {
         }
     }
 
-    /** A card row you tap: optional small icon, label, optional second line, and ›. */
-    /** A tappable card row; the chevron (›) only when it opens another screen or list. */
+    /** A card row you tap: optional small icon, label, optional second line, and › when it opens another screen or list. */
     fun row(ctx: Context, label: String, sub: String? = null, icon: Icon? = null, chevron: Boolean = true, onClick: () -> Unit): View {
         val d = dp(ctx)
         return LinearLayout(ctx).apply {
