@@ -27,7 +27,6 @@ class RiderActivity : Activity() {
     private lateinit var body: LinearLayout
     /** Resting heart rate from Health Connect: last read summary, and whether a read is under way. */
     private var rest: RestingHr.Summary? = null
-    private var restReading = false
     private var restRead = false
 
     override fun onResume() {
@@ -40,10 +39,10 @@ class RiderActivity : Activity() {
     /** Read again from Health Connect (when on and allowed), then redraw. */
     private fun readRest() {
         if (!RestingHr.active(this)) { rest = null; restRead = false; render(); return }
-        restReading = true; render()
+        render()
         RestingHr.read(this) { s ->
             if (isFinishing || isDestroyed) return@read
-            rest = s; restReading = false; restRead = true; render()
+            rest = s; restRead = true; render()
         }
     }
 
@@ -65,13 +64,13 @@ class RiderActivity : Activity() {
     }
 
     private fun render() {
-        body.removeAllViews()
+        body.removeAllViews()   // also lets the suggestion holder be added again below
         if (RideState.recording) body.addView(text("A ride is running: changes apply from the next ride.", 14f, Zones.AMBER))
 
         // Heart rate zone
         section("HEART RATE ZONE (bpm)")
-        rangeRow("Low", "heart rate low", { Zones.HR_LOW }, { Zones.HR_RANGE.first }, { Zones.HR_HIGH - 1 }) { Zones.saveHr(this, it, Zones.HR_HIGH) }
-        rangeRow("High", "heart rate high", { Zones.HR_HIGH }, { Zones.HR_LOW + 1 }, { Zones.HR_RANGE.last }) { Zones.saveHr(this, Zones.HR_LOW, it) }
+        rangeRow("Low", "heart rate low", { Zones.HR_LOW }, { Zones.HR_RANGE.first }, { Zones.HR_HIGH - 1 }) { Zones.saveHr(this, it, Zones.HR_HIGH); showSuggestion() }
+        rangeRow("High", "heart rate high", { Zones.HR_HIGH }, { Zones.HR_LOW + 1 }, { Zones.HR_RANGE.last }) { Zones.saveHr(this, Zones.HR_LOW, it); showSuggestion() }
         body.addView(Button(this).apply {
             text = "Suggest from my age and resting heart rate"; isAllCaps = false
             setOnClickListener { suggest() }
@@ -155,23 +154,32 @@ class RiderActivity : Activity() {
         }, full(top = 10))
 
         // A zone suggestion from the resting heart rate now, when it differs from the saved zone
+        body.addView(suggestion, full(top = 10))
+        showSuggestion()
+    }
+
+    /** Holds the zone suggestion, so changing the zone with − / + updates it without redrawing the screen. */
+    private val suggestion by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+
+    private fun showSuggestion() {
+        suggestion.removeAllViews()
         val now = rest?.now
-        if (on && now != null) {
-            val a = age()
-            if (a == null) body.addView(text("Add your year of birth to get a heart rate zone suggestion from your resting heart rate.", 13f, Color.GRAY))
-            else Zones.suggestHr(a, now)?.let { (low, high, _) ->
-                if (kotlin.math.abs(low - Zones.HR_LOW) >= 3 || kotlin.math.abs(high - Zones.HR_HIGH) >= 3) {
-                    body.addView(Ui.card(this).apply {
-                        addView(text("From your resting heart rate now ($now bpm), the suggested zone is $low to $high bpm; " +
-                            "yours is ${Zones.HR_LOW} to ${Zones.HR_HIGH}.", 15f))
-                        addView(Button(context).apply {
-                            text = "Use $low to $high"; isAllCaps = false
-                            setOnClickListener { Zones.saveHr(this@RiderActivity, low, high); render() }
-                        }, full())
-                    }, full(top = 10))
-                }
-            }
+        if (!RestingHr.active(this) || now == null) return
+        val a = age()
+        if (a == null) {
+            suggestion.addView(text("Add your year of birth to get a heart rate zone suggestion from your resting heart rate.", 13f, Color.GRAY))
+            return
         }
+        val (low, high, _) = Zones.suggestHr(a, now) ?: return
+        if (kotlin.math.abs(low - Zones.HR_LOW) < 3 && kotlin.math.abs(high - Zones.HR_HIGH) < 3) return
+        suggestion.addView(Ui.card(this).apply {
+            addView(text("From your resting heart rate now ($now bpm), the suggested zone is $low to $high bpm; " +
+                "yours is ${Zones.HR_LOW} to ${Zones.HR_HIGH}.", 15f))
+            addView(Button(context).apply {
+                text = "Use $low to $high"; isAllCaps = false
+                setOnClickListener { Zones.saveHr(this@RiderActivity, low, high); render() }
+            }, full())
+        }, full(0))
     }
 
     private fun setBirthYear() {
@@ -183,14 +191,20 @@ class RiderActivity : Activity() {
         val pad = (20 * dp).toInt()
         val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input, full(0)) }
         val prefs = getSharedPreferences("rider", 0)
-        AlertDialog.Builder(this).setTitle("Year of birth (${thisYear - 100} to ${thisYear - 10})").setView(box)
-            .setPositiveButton("OK") { _, _ ->
-                val y = input.text.toString().toIntOrNull()
-                if (y == null || y !in (thisYear - 100)..(thisYear - 10)) toast("Enter a year from ${thisYear - 100} to ${thisYear - 10}.")
-                else { prefs.edit().putInt("birthYear", y).apply(); render() }
-            }
+        val dialog = AlertDialog.Builder(this).setTitle("Year of birth (${thisYear - 100} to ${thisYear - 10})").setView(box)
+            .setPositiveButton("OK", null)
             .setNeutralButton("Clear") { _, _ -> prefs.edit().remove("birthYear").apply(); render() }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("Cancel", null).create()
+        dialog.setOnShowListener {
+            // OK checks the year first; a wrong one keeps the dialog open to fix it
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val y = input.text.toString().toIntOrNull()
+                if (y == null || y !in (thisYear - 100)..(thisYear - 10)) {
+                    input.error = "A year from ${thisYear - 100} to ${thisYear - 10}"
+                } else { prefs.edit().putInt("birthYear", y).apply(); dialog.dismiss(); render() }
+            }
+        }
+        dialog.show()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
