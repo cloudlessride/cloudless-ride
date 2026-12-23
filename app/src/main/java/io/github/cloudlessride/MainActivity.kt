@@ -52,6 +52,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     /** The resting heart rate note before a ride (from Health Connect, when on), or null. */
     private lateinit var restNote: TextView
+    /** GPS running now (warm-up or ride), as last drawn: the sensor details give a fix age only then. */
+    private var gpsOn = false
     private var restNoteText: String? = null
     private lateinit var startBtn: Button
     private lateinit var stopBtn: Button
@@ -332,6 +334,7 @@ class MainActivity : Activity() {
         val acc = s.gpsAccuracyM
         val age = now - s.gpsFixAt
         val gpsActive = gpsWarmup || riding
+        gpsOn = gpsActive
         pills.gpsState = SensorPills.gpsState(acc, age, gpsActive)
         pills.gpsLabel = when {
             !gpsActive -> "GPS off"
@@ -642,7 +645,7 @@ class MainActivity : Activity() {
     /** The sensor pills' details, on tap: one line per sensor. */
     private fun sensorDetails() {
         val s = RideState
-        val riding0 = s.recording
+        val riding = s.recording
         val now = android.os.SystemClock.elapsedRealtime()
         // How old each sensor's last reading is (real ages, nothing estimated); Bluetooth sensors only run during a ride
         fun age(at: Long): String {
@@ -650,13 +653,12 @@ class MainActivity : Activity() {
             val sec = (now - at) / 1000
             return if (sec >= 120) "${sec / 60} min ago" else "$sec s ago"
         }
-        fun ble(at: Long) = if (riding0) ", last reading ${age(at)}" else ""
+        fun ble(at: Long) = if (riding) ", last reading ${age(at)}" else ""
         val lines = mutableListOf(
             "Heart rate: ${s.hrStatus}" + (s.hrBattery?.let { ", battery $it%" } ?: "") + ble(s.hrAtMs),
             "Cadence: ${s.cscStatus}" + (s.cscBattery?.let { ", battery $it%" } ?: "") + ble(s.cscAtMs))
         if (pills.showSpd) lines.add("Speed: ${s.spdStatus}" + (s.spdBattery?.let { ", battery $it%" } ?: "") + ble(s.spdAtMs))
-        lines.add(pills.gpsLabel + ", last fix ${age(s.gpsFixAt)}")
-        val riding = RideState.recording
+        lines.add(pills.gpsLabel + if (gpsOn) ", last fix ${age(s.gpsFixAt)}" else "")
         android.app.AlertDialog.Builder(this)
             .setTitle("Sensors")
             .setMessage(lines.joinToString("\n"))
