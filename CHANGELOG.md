@@ -2,6 +2,14 @@
 
 Newest first. Versions up to 0.14 were called RideCadence.
 
+## Version 0.31: direction, zone colours, recovery rides
+
+- Ride summary: a close button (X) stays at the top right while you scroll, and Back closes the summary. Once closed it stays closed, even when Android rebuilds the screen; the ride is always in Progress.
+- Distance tile, while riding: your direction as a compass letter (N, NE...) and a north arrow in the top right corner. With a route the arrow turns with the map; long-press for north up. Without a route the tile shows your own track so far, faintly behind the number, turned the same way. The direction comes from the GPS course, which works above about 5 km/h; slower or stopped, the last direction stays, dimmed. TalkBack reads it ("heading north-east").
+- How did it feel: a "Recovery" tag, for a ride kept short and easy on purpose. Progress marks those rides with a small "Recovery" label; the rides table export includes it.
+- Charts: the heart rate line is blue below your zone, white in it and amber above, like the zone bars. Cadence gets the same kind of chart (10-second averages while pedaling).
+- Progress ride cards: average speed, heart rate and cadence as small tiles, like the ride summary, instead of one line of text.
+
 ## Version 0.30: faster, and ride insights (test), part 2
 
 - Ride index: what the app knows about each ride (its summary for Progress and its insight numbers) now lives in one table in the app's private storage (SQLite, built into Android; no library). Each ride file is read once, and again only if it changes; a file that can't be read is remembered rather than read again on every visit. Your ride files in Downloads stay the source of truth: the table can always be rebuilt from them. history.csv moves in once (kept as history.csv.old for this version).

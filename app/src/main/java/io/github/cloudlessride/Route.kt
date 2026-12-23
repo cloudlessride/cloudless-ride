@@ -299,6 +299,6 @@ class RouteMatcher(val route: Route) {
 
     companion object {
         fun angleDiff(a: Float, b: Float): Float { val d = abs(((a - b) % 360 + 360) % 360); return if (d > 180) 360 - d else d }
-        fun compass(deg: Float) = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[(((deg + 22.5f) % 360) / 45).toInt() % 8]
+        fun compass(deg: Float) = Direction.compass(deg)
     }
 }

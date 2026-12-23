@@ -21,12 +21,13 @@ object RideState {
 
     // Route reference (only when a route is loaded). All in the route's metres.
     @Volatile var route: Route? = null
+    /** The ride whose summary the rider closed. Kept here, not on the screen, so Android rebuilding the screen can't bring it back. */
+    @Volatile var summaryClosedFor: String? = null
     @Volatile var matcher: RouteMatcher? = null
     /** Your actual track this ride: x, y pairs every ~10 m. */
     val track = FloatList()
     @Volatile var posX = Float.NaN
     @Volatile var posY = Float.NaN
-    @Volatile var headingDeg = 0f
     @Volatile var nextClimb: Pair<Float, Float>? = null
     // Goals for this ride
     @Volatile var goals: List<GoalProgress> = emptyList()

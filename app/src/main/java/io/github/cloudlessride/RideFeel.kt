@@ -12,7 +12,8 @@ import android.content.Context
  */
 object RideFeel {
     enum class Effort(val label: String) { EASY("Easy"), STEADY("Steady"), HARD("Hard"), VERY_HARD("Very hard") }
-    enum class Tag(val label: String) { WINDY("Windy"), HOT("Hot"), TIRED("Tired"), STRONG("Strong") }
+    /** Context tags. RECOVERY is intent, not feel: a ride kept short and easy on purpose. */
+    enum class Tag(val label: String) { WINDY("Windy"), HOT("Hot"), TIRED("Tired"), STRONG("Strong"), RECOVERY("Recovery") }
 
     data class Feel(val effort: Effort? = null, val tags: Set<Tag> = emptySet()) {
         val isEmpty get() = effort == null && tags.isEmpty()

@@ -82,7 +82,10 @@ class MainActivity : Activity() {
     private var focused: MetricView? = null
     private var wasRiding = false
     private var focusedFrom: Pair<LinearLayout, Int>? = null
-    private var summaryClosedFor: String? = null
+    /** Back closes the ride summary while it shows (registered only then, so Back otherwise works as usual). */
+    private val backClosesSummary = android.window.OnBackInvokedCallback { closeSummary() }
+    private var backRegistered = false
+    private lateinit var summaryX: TextView
     private var summaryFor: String? = null
     private var summaryMsg: String? = null
     private var summaryUnits = ""          // rebuild the summary when the units change
@@ -328,7 +331,7 @@ class MainActivity : Activity() {
         // GPS warm-up only on the ready-to-ride screen: never during a ride (the service runs
         // GPS then; this also closes the gap right after Start), and not while the summary shows.
         // Decided before the GPS pill is drawn, so the pill shows this tick's state.
-        val summaryShowing = !riding && s.summary != null && summaryClosedFor != s.summary?.name
+        val summaryShowing = !riding && s.summary != null && RideState.summaryClosedFor != s.summary?.name
         if (riding || summaryShowing) stopGpsWarmup()
         else if (resumed && !gpsWarmup) startGpsWarmup()
         val acc = s.gpsAccuracyM
@@ -369,6 +372,9 @@ class MainActivity : Activity() {
 
         // Route reference in the DISTANCE cell, off-route banner, enlarged-map strip
         distCell.routeMode = s.route != null
+        distCell.trackMode = riding && s.route == null
+        distCell.heading = if (riding && Direction.known()) Direction.deg else null
+        distCell.headingFresh = Direction.fresh(now)
         distCell.preview = !riding
         distCell.routeText = RouteMap.statusText()
         distCell.invalidate()
@@ -403,7 +409,7 @@ class MainActivity : Activity() {
 
         // Ride summary after Stop
         val sum = s.summary
-        val showSummary = !riding && sum != null && summaryClosedFor != sum.name
+        val showSummary = !riding && sum != null && RideState.summaryClosedFor != sum.name
         if (showSummary) {
             val units = "${Units.miles}${Units.feet}"
             if (summaryFor != sum!!.name || summaryMsg != s.message || summaryUnits != units) {
@@ -411,11 +417,20 @@ class MainActivity : Activity() {
                 showSummaryOf(sum)
             }
             summaryBox.visibility = View.VISIBLE
+            summaryX.visibility = View.VISIBLE
             grid.visibility = View.GONE
             focusHolder.visibility = View.GONE
         } else {
             summaryBox.visibility = View.GONE
+            summaryX.visibility = View.GONE
             if (focused == null) grid.visibility = View.VISIBLE else focusHolder.visibility = View.VISIBLE
+        }
+
+        if (showSummary != backRegistered) {
+            backRegistered = showSummary
+            if (showSummary) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backClosesSummary)
+            else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backClosesSummary)
         }
 
         // Status line: only when something needs attention, or Debug is on
@@ -445,7 +460,7 @@ class MainActivity : Activity() {
             if (riding) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        if (riding && summaryClosedFor != null) summaryClosedFor = null
+        if (riding && RideState.summaryClosedFor != null) RideState.summaryClosedFor = null
         if (stopArmedUntil != 0L && now > stopArmedUntil) disarmStop()
     }
 
@@ -553,6 +568,13 @@ class MainActivity : Activity() {
     }
 
     private fun disarmStop() { stopArmedUntil = 0L; stopBtn.text = "Stop"; stopBtn.setTextColor(Color.WHITE) }
+
+    /** Back to the ride screen; the summary stays one tap away in Progress. */
+    private fun closeSummary() {
+        RideState.summaryClosedFor = RideState.summary?.name
+        summaryBox.scrollTo(0, 0)
+        update()
+    }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
@@ -782,7 +804,7 @@ class MainActivity : Activity() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onDoubleTap(e: MotionEvent): Boolean { toggleFocus(c); return true }
                 override fun onLongPress(e: MotionEvent) {
-                    if (c === distCell && RideState.route != null) {
+                    if (c === distCell && (RideState.route != null || RideState.recording)) {
                         distCell.northUp = !distCell.northUp
                         distCell.label = if (distCell.northUp) "${Units.DIST} (N\u2191)" else Units.DIST
                         distCell.invalidate()
@@ -831,7 +853,7 @@ class MainActivity : Activity() {
         }
         val closeSummary = Button(this).apply {
             text = "Close summary"
-            setOnClickListener { summaryClosedFor = RideState.summary?.name; update() }
+            setOnClickListener { closeSummary() }
         }
         summaryBox = ScrollView(this).apply {
             visibility = View.GONE
@@ -846,6 +868,20 @@ class MainActivity : Activity() {
         content.addView(grid, full)
         content.addView(focusHolder, FrameLayout.LayoutParams(full))
         content.addView(summaryBox, FrameLayout.LayoutParams(full))
+        // Close (X), top right, always in reach while the summary scrolls under it
+        summaryX = TextView(this).apply {
+            text = "\u2715"; textSize = 20f; setTextColor(Color.rgb(220, 220, 220))
+            gravity = android.view.Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Color.rgb(38, 38, 38))
+            }
+            contentDescription = "Close summary"
+            isClickable = true; isFocusable = true
+            visibility = View.GONE
+            setOnClickListener { closeSummary() }
+        }
+        content.addView(summaryX, FrameLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt(),
+            android.view.Gravity.TOP or android.view.Gravity.END).apply { topMargin = (4 * dp).toInt(); rightMargin = (4 * dp).toInt() })
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         progress = ProgressLine(this)

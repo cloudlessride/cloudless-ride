@@ -12,6 +12,7 @@ import kotlin.math.min
  * your actual track in light grey, and you as a green dot with a heading tick.
  * Riding: centred on you, direction of travel up, about 1.5 km across (2.5 km enlarged).
  * Overview (long-press) or not riding: the whole route, north up.
+ * Riding with no route ([faint]): your own track only, drawn faintly behind the big number.
  */
 object RouteMap {
     private val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -30,24 +31,35 @@ object RouteMap {
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 8f), 0f)
     }
 
-    fun draw(c: Canvas, w: Float, h: Float, k: Float, dp: Float, enlarged: Boolean, overview: Boolean, preview: Boolean) {
-        val route = RideState.route ?: return
+    fun draw(c: Canvas, w: Float, h: Float, k: Float, dp: Float, enlarged: Boolean, overview: Boolean, preview: Boolean,
+             faint: Boolean = false) {
+        val route = RideState.route
+        val t = RideState.track
+        if (route == null && (preview || t.size < 4)) return
         val m = RideState.matcher
         val px = RideState.posX; val py = RideState.posY
         val havePos = !px.isNaN() && !preview
+        val heading = if (Direction.known()) Direction.deg else 0f
 
-        // Map area: below the label, above the numbers
+        // Map area: below the label, above the numbers (faint: the whole cell under the label)
         val left = 6 * dp; val right = w - 6 * dp
-        val y0 = 30 * dp * k; val y1 = h - (if (enlarged) 54 else 30) * dp * k
+        val y0 = 30 * dp * k
+        val y1 = if (faint) h - 6 * dp else h - (if (enlarged) 54 else 30) * dp * k
         if (y1 - y0 < 20 * dp) return
 
         val scale: Float; val ox: Float; val oy: Float; val cx: Float; val cy: Float
         if (overview || !havePos) {
             // Fit the whole route
             var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
-            for (i in 0 until route.size) {
+            if (route != null) for (i in 0 until route.size) {
                 minX = min(minX, route.xs[i]); maxX = max(maxX, route.xs[i])
                 minY = min(minY, route.ys[i]); maxY = max(maxY, route.ys[i])
+            } else {
+                // No route: fit your own track so far
+                var i = 0
+                while (i + 1 < t.size) {
+                    minX = min(minX, t[i]); maxX = max(maxX, t[i]); minY = min(minY, t[i + 1]); maxY = max(maxY, t[i + 1]); i += 2
+                }
             }
             if (havePos) { minX = min(minX, px); maxX = max(maxX, px); minY = min(minY, py); maxY = max(maxY, py) }
             val spanX = max(maxX - minX, 50f); val spanY = max(maxY - minY, 50f)
@@ -63,26 +75,28 @@ object RouteMap {
 
         c.save()
         c.clipRect(left, y0, right, y1)
+        if (faint) c.saveLayerAlpha(left, y0, right, y1, 90)
         val headingUp = havePos && !overview
-        if (headingUp) c.rotate(-RideState.headingDeg, ox, oy)
+        if (headingUp) c.rotate(-heading, ox, oy)
         fun sx(x: Float) = ox + (x - cx) * scale
         fun sy(y: Float) = oy - (y - cy) * scale
 
         // Planned route
-        val path = Path()
-        path.moveTo(sx(route.xs[0]), sy(route.ys[0]))
-        for (i in 1 until route.size) path.lineTo(sx(route.xs[i]), sy(route.ys[i]))
-        routePaint.strokeWidth = (if (enlarged) 4f else 3f) * dp * k / 1.3f
-        c.drawPath(path, routePaint)
-        // Start (circle) and end (square)
-        markPaint.strokeWidth = 1.5f * dp
-        val r = 4 * dp * k
-        c.drawCircle(sx(route.xs[0]), sy(route.ys[0]), r, markPaint)
-        val ex = sx(route.xs[route.size - 1]); val ey = sy(route.ys[route.size - 1])
-        c.drawRect(ex - r, ey - r, ex + r, ey + r, markPaint)
+        if (route != null) {
+            val path = Path()
+            path.moveTo(sx(route.xs[0]), sy(route.ys[0]))
+            for (i in 1 until route.size) path.lineTo(sx(route.xs[i]), sy(route.ys[i]))
+            routePaint.strokeWidth = (if (enlarged) 4f else 3f) * dp * k / 1.3f
+            c.drawPath(path, routePaint)
+            // Start (circle) and end (square)
+            markPaint.strokeWidth = 1.5f * dp
+            val r = 4 * dp * k
+            c.drawCircle(sx(route.xs[0]), sy(route.ys[0]), r, markPaint)
+            val ex = sx(route.xs[route.size - 1]); val ey = sy(route.ys[route.size - 1])
+            c.drawRect(ex - r, ey - r, ex + r, ey + r, markPaint)
+        }
 
         // Your actual track this ride
-        val t = RideState.track
         if (!preview && t.size >= 4) {
             val tp = Path()
             tp.moveTo(sx(t[0]), sy(t[1]))
@@ -106,12 +120,13 @@ object RouteMap {
             }
             val p = if (off) offPaint else dotPaint
             c.save()
-            c.rotate(RideState.headingDeg, dx, dy)
+            c.rotate(heading, dx, dy)
             val tick = Path().apply { moveTo(dx, dy - 9 * dp * k); lineTo(dx - 4 * dp * k, dy - 2 * dp * k); lineTo(dx + 4 * dp * k, dy - 2 * dp * k); close() }
             c.drawPath(tick, p)
             c.restore()
             c.drawCircle(dx, dy, 4.5f * dp * k, p)
         }
+        if (faint) c.restore()
         c.restore()
     }
 

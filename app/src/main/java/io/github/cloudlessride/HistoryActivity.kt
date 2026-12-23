@@ -569,8 +569,15 @@ class HistoryActivity : Activity() {
                 }
             }
             val bikeTag = if (bikeCount > 1 && bikeFilter == null && r.bike.isNotEmpty()) "  \u00B7  ${r.bike}" else ""
+            val recovery = RideFeel.Tag.RECOVERY in RideFeel.get(this, r.name).tags
             card.addView(LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 addView(Ui.text(context, "$date$bikeTag", 15f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (recovery) addView(Ui.text(context, "Recovery", 12f, Ui.SOFT).apply {
+                    background = Ui.cardBg(context, 10f, Color.rgb(30, 30, 30))
+                    setPadding((8 * dp).toInt(), (2 * dp).toInt(), (8 * dp).toInt(), (2 * dp).toInt())
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    rightMargin = (8 * dp).toInt() })
                 addView(Ui.text(context, "\u203A", 18f, Ui.QUIET))
             })
             val line = String.format(Locale.US, "%s \u00B7 %s \u00B7 %s climb",
@@ -588,15 +595,27 @@ class HistoryActivity : Activity() {
             val extra = "Average: " + listOfNotNull(Units.speed1(r.avgSpeedKmh),
                 r.hrAvg?.let { "HR $it" }, r.cadAvg?.let { "cadence $it rpm" }).joinToString(" \u00B7 ")
             val goals = if (r.goalsTotal > 0) "goals ${r.goalsMet}/${r.goalsTotal}" else null
+            // Averages as small tiles, as on the ride summary: speed, heart rate, cadence (each only when measured)
+            val tiles = listOfNotNull(
+                Ui.statTile(this, String.format(Locale.US, "%.1f", Units.s(r.avgSpeedKmh)), "${Units.speed} avg", 18f, Color.rgb(30, 30, 30)),
+                r.hrAvg?.let { Ui.statTile(this, it.toString(), "HR avg", 18f, Color.rgb(30, 30, 30)) },
+                r.cadAvg?.let { Ui.statTile(this, it.toString(), "rpm avg", 18f, Color.rgb(30, 30, 30)) })
             card.addView(LinearLayout(this).apply {
-                setPadding(0, (6 * dp).toInt(), 0, 0)
-                addView(Ui.text(context, extra, 13f, Ui.QUIET), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                if (goals != null) {
-                    val all = r.goalsMet == r.goalsTotal
-                    addView(Ui.text(context, goals + if (all) " \u2713" else "", 13f, if (all) Color.rgb(76, 175, 80) else Zones.AMBER, bold = true))
+                setPadding(0, (8 * dp).toInt(), 0, 0)
+                tiles.forEachIndexed { i, t ->
+                    addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (i > 0) marginStart = (6 * dp).toInt() })
                 }
+                // Keep the tiles the same width whether or not heart rate and cadence were measured
+                repeat(3 - tiles.size) { addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = (6 * dp).toInt() }) }
             })
-            card.contentDescription = "$date$bikeTag, $line" +
+            if (goals != null) {
+                val all = r.goalsMet == r.goalsTotal
+                card.addView(Ui.text(this, goals + if (all) " \u2713" else "", 13f, if (all) Color.rgb(76, 175, 80) else Zones.AMBER, bold = true).apply {
+                    gravity = android.view.Gravity.END; setPadding(0, (6 * dp).toInt(), 0, 0)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            card.contentDescription = "$date$bikeTag" + (if (recovery) ", recovery ride" else "") + ", $line" +
                 (if (r.hrCount > 0) ", heart rate in zone ${r.pct(r.hrIn, r.hrCount)} percent" else "") + ", $extra" + (goals?.let { ", $it" } ?: "")
             list.addView(card, Ui.cardParams(this, 8))
         }
