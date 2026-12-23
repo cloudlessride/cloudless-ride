@@ -132,7 +132,6 @@ object Backup {
         val d = DateTimeFormatter.ofPattern("yyyy-MM-dd"); val t = DateTimeFormatter.ofPattern("HH:mm")
         fun pct(part: Long, all: Long) = if (all > 0) (part * 100 / all).toString() else ""
         fun hms(s: Long) = String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
-        fun feelOf(name: String) = RideFeel.get(ctx, name)
         try {
             ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { w ->
                 w.write("date,start,bike,distance_km,ride_time,moving_time,avg_speed_kmh,climb_m,avg_hr,max_hr,avg_cadence," +
@@ -140,6 +139,7 @@ object Backup {
                     "effort,feel_tags\n")
                 for (r in rides) {
                     val at = Instant.ofEpochMilli(r.startMs).atZone(zone)
+                    val feel = RideFeel.get(ctx, r.name)   // read once per ride
                     w.write(listOf(at.format(d), at.format(t), Bike.csvSafe(r.bike),
                         String.format(Locale.US, "%.2f", r.distanceM / 1000), hms(r.seconds), hms(r.movingSeconds),
                         String.format(Locale.US, "%.1f", r.avgSpeedKmh), String.format(Locale.US, "%.0f", r.climbM),
@@ -147,8 +147,8 @@ object Backup {
                         pct(r.hrBelow, r.hrCount), pct(r.hrIn, r.hrCount), pct(r.hrAbove, r.hrCount),
                         pct(r.cadBelow, r.cadCount), pct(r.cadIn, r.cadCount), pct(r.cadAbove, r.cadCount),
                         r.goalsMet, r.goalsTotal, r.name + ".csv",
-                        feelOf(r.name).effort?.label.orEmpty(),
-                        RideFeel.Tag.values().filter { it in feelOf(r.name).tags }.joinToString(";") { it.label }).joinToString(",") + "\n")
+                        feel.effort?.label.orEmpty(),
+                        RideFeel.Tag.values().filter { it in feel.tags }.joinToString(";") { it.label }).joinToString(",") + "\n")
                 }
             }
         } catch (e: Exception) {
