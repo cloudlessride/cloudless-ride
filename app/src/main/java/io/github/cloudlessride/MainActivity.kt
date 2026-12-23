@@ -489,7 +489,8 @@ class MainActivity : Activity() {
         summaryContent.addView(SummaryBuilder.build(this, st, RideState.series, RideState.goalLines,
             RideState.routeSummary, previous, Plan.summaryLine(this, history, System.currentTimeMillis()), RideState.message,
             insight?.takeIf { insightFor == st.name && RideInsights.enabled(this) },
-            insight?.let { r -> { choice: String, tag: String? -> Thread { RideInsights.logFeedback(this, r, choice, tag) }.start(); Unit } }))
+            insight?.let { r -> { choice: String, tag: String? -> Thread { RideInsights.logFeedback(this, r, choice, tag) }.start(); Unit } },
+            titleEndRoomPx = (52 * dp).toInt()))   // the close button floats over the top end
         if (insightFor != st.name && RideInsights.enabled(this)) {
             insightFor = st.name; insight = null
             Thread {
@@ -881,7 +882,7 @@ class MainActivity : Activity() {
             setOnClickListener { closeSummary() }
         }
         content.addView(summaryX, FrameLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt(),
-            android.view.Gravity.TOP or android.view.Gravity.END).apply { topMargin = (4 * dp).toInt(); rightMargin = (4 * dp).toInt() })
+            android.view.Gravity.TOP or android.view.Gravity.END).apply { topMargin = (4 * dp).toInt(); marginEnd = (4 * dp).toInt() })
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         progress = ProgressLine(this)
