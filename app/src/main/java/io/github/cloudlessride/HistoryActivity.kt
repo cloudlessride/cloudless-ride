@@ -132,7 +132,7 @@ class HistoryActivity : Activity() {
                         chooseRestore(scan.backupSettings) { groups ->
                             if (groups == null) { render(history); showImportResult("Import cancelled. Nothing was imported."); return@chooseRestore }
                             // Nothing to write: report straight away.
-                            if (accepted.isEmpty() && groups.isEmpty()) {
+                            if (accepted.isEmpty() && groups.isEmpty() && scan.backupGoals.isEmpty()) {
                                 render(history); showImportResult(importMessage(scan, duplicates, RideImporter.Result(0, 0, 0, 0), groups))
                                 return@chooseRestore
                             }
@@ -146,11 +146,13 @@ class HistoryActivity : Activity() {
                                 Zones.load(this)
                                 Units.load(this)   // a restored backup may switch units
                                 val r = try { RideImporter.write(this, accepted, bike) } catch (_: Exception) { null }
+                                // Then the goals tallies from the backup (rides just added, or already here without one)
+                                val goalsBack = try { HistoryStore.restoreGoals(this, scan.backupGoals) } catch (_: Exception) { 0 }
                                 val rides = try { HistoryStore.load(this) } catch (_: Exception) { emptyList() }
                                 runOnUiThread {
                                     if (isFinishing || isDestroyed) return@runOnUiThread
                                     render(rides)
-                                    showImportResult(importMessage(scan, duplicates, r, groups))
+                                    showImportResult(importMessage(scan, duplicates, r, groups, goalsBack))
                                 }
                             }.start()
                         }
@@ -161,7 +163,7 @@ class HistoryActivity : Activity() {
     }
 
     private fun importMessage(scan: RideImporter.Scan, duplicates: Int, r: RideImporter.Result?,
-                              groups: List<String> = emptyList()): String {
+                              groups: List<String> = emptyList(), goalsBack: Int = 0): String {
         if (r == null) return "Import failed."
         val imported = r.tcx + r.csv
         val parts = mutableListOf<String>()
@@ -181,7 +183,8 @@ class HistoryActivity : Activity() {
             (if (imported > r.addedToProgress) " Rides under a minute aren't listed." else "") +
             (if (skipped.isNotEmpty()) "\n\nSkipped: ${skipped.joinToString(", ")}." else "") +
             (if (groups.any { it != Backup.SENSORS }) "\n\nBikes and settings restored from the backup." else "") +
-            (if (Backup.SENSORS in groups) "\nPaired sensors restored." else "")
+            (if (Backup.SENSORS in groups) "\nPaired sensors restored." else "") +
+            (if (goalsBack > 0) "\nGoals results restored for $goalsBack ride(s)." else "")
     }
 
     private fun showImportResult(msg: String, title: String = "Import") {
@@ -263,8 +266,8 @@ class HistoryActivity : Activity() {
         if (settings.isEmpty()) { askSensors(emptyList()); return }
         android.app.AlertDialog.Builder(this)
             .setTitle("Restore bikes and settings?")
-            .setMessage("The backup includes your bikes, rider zones, tiles, goals and long-ride goal. " +
-                "Restoring them replaces the ones on this phone.")
+            .setMessage("The backup includes your bikes, rider zones, tiles, goals, long-ride goal and how rides felt. " +
+                "Restoring them replaces the ones on this phone; how rides felt is added to what's already here.")
             .setPositiveButton("Restore") { _, _ -> askSensors(settings) }
             .setNegativeButton("Keep mine") { _, _ -> askSensors(emptyList()) }
             .setOnCancelListener { done(null) }

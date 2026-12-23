@@ -144,5 +144,8 @@ class DisplayActivity : Activity() {
         "its number. Long-press the distance tile to turn the route map north-up.\n\n" +
         "Units: distance and speed (km or miles) and heights (metres or feet: climb, elevation, GPS accuracy) " +
         "are set separately. They change only what is shown: ride files, history, backups and Health Connect " +
-        "stay metric, so switching never changes your data. Wheel size is always in mm."
+        "stay metric, so switching never changes your data. Wheel size is always in mm.\n\n" +
+        "Response timing: wheel speed reacts fastest; GPS speed and gradient trail by a few seconds; heart rate, " +
+        "especially from a wrist sensor, follows effort gradually over tens of seconds. Tap the sensor pills during " +
+        "a ride to see how old each sensor's last reading is."
 }

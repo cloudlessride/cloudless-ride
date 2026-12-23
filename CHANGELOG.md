@@ -8,6 +8,13 @@ Newest first. Versions up to 0.14 were called RideCadence.
 - Progress opens at once with what's known, then checks for new or changed ride files in the background and redraws only if it found any. The ride list shows the newest 15, then 30 more at a time.
 - A ride opens with its summary straight away; the insight card is added when ready.
 - The ride index is brought up to date in the background after the app starts, so the first ride you open doesn't wait.
+- Insight feedback (test): Accurate, Off or Unsure under the insight card, with an optional reason for Off and Unsure (wind, heat, tired, fresh, traffic, sensor glitch). Saved in a log on the phone; About can export it to Downloads or clear it. The log holds no locations, route names or sensor addresses.
+- Rides without a bike (often imported ones) can count for every named bike's insights: About > Test features, on by default. Named bikes never mix with each other.
+- Insights look for heart rate lags up to 90 seconds (wrist sensors can trail by a minute or more); the numbers are worked out again once.
+- Sensor details (tap the sensor pills): how old each sensor's last reading is during a ride, and the last GPS fix.
+- Display info: a note on how quickly each sensor responds.
+- How did it feel: on every ride summary, an optional effort (Easy, Steady, Hard, Very hard; tap again to clear) and any of Windy, Hot, Tired, Strong. Saved as soon as you tap; no prompts. Included in backups with the settings (merged with what's already on the phone) and in the rides table export (effort, feel_tags). Shown in the insight details; the insights don't use it yet.
+- Backups now carry each ride's goals result (met of total), which isn't in the ride files; importing a backup restores it for rides without one. Older backups import as before.
 
 ## Version 0.29: ride insights (test), part 1
 

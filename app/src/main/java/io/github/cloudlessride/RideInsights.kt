@@ -31,7 +31,7 @@ import kotlin.math.sqrt
 object RideInsights {
 
     // ---- Tuning (easy to change after field tests) -----------------------------------------------------
-    const val MODEL_VERSION = 1
+    const val MODEL_VERSION = 2                // 2: lags up to 90 s
     const val MIN_MOVING_S = 15 * 60L          // 15 min moving
     const val MIN_HR_COVERAGE = 0.70           // >= 70% of moving seconds have heart rate
     const val MIN_HR_SAMPLES = 600L
@@ -55,7 +55,7 @@ object RideInsights {
     const val MIN_CLIMB_CAD_SAMPLES = 60       // >= 60 s on grades >= 4%
     const val DRIFT_NOTE_PCT = 5.0
     const val CLIMB_STEP_M = 2.0               // climb counted in steps of 2 m of smoothed elevation (damps GPS noise)
-    val TAU_CANDIDATES_S = intArrayOf(0, 15, 30, 45)
+    val TAU_CANDIDATES_S = intArrayOf(0, 15, 30, 45, 60, 90)   // wrist heart rate can trail by a minute or more
 
     enum class Kind { BASELINE_DELTA, CARDIAC_DRIFT, CLIMB_CADENCE, ZONE_SUMMARY, LEARNING }
 
@@ -92,10 +92,14 @@ object RideInsights {
         val rideName: String, val bike: String, val headline: String?, val detail: String?, val kind: Kind,
         val primarySuppressedReason: String?, val expectedHr: Double?, val actualHr: Double?, val deltaBpm: Double?,
         val model: BaselineModel?, val features: RideFeatures, val trainingCount: Int, val trainingImported: Int,
+        val trainingNoBike: Int = 0,
+        /** How the rider said the ride felt (RideFeel), read when the diagnostics are opened; not used by the model. */
+        val feelLine: (() -> String?)? = null,
     ) {
         /** Written when asked for (the card's info button), so it is always in the units chosen now. */
         val diagnosticsText: String
-            get() = diagnostics(features, model, primarySuppressedReason, expectedHr, actualHr, trainingCount, trainingImported)
+            get() = diagnostics(features, model, primarySuppressedReason, expectedHr, actualHr, trainingCount, trainingImported,
+                trainingNoBike, feelLine?.invoke())
     }
 
     // ---- Reading a ride file (never changed) --------------------------------------------------------------
@@ -199,10 +203,10 @@ object RideInsights {
 
     /**
      * How many seconds [y] (heart rate) trails [x], by cross-correlating their first differences over shifts
-     * of -10..+60 s. Returns (lag, r) only when the peak is clear (r >= 0.25 and 0.05 above any peak 10 s or
+     * of -10..+90 s. Returns (lag, r) only when the peak is clear (r >= 0.25 and 0.05 above any peak 10 s or
      * more away); null means inconclusive.
      */
-    fun estimateLagSeconds(x: FloatArray, y: FloatArray, seg: IntArray, minLag: Int = -10, maxLag: Int = 60): Pair<Int, Double>? {
+    fun estimateLagSeconds(x: FloatArray, y: FloatArray, seg: IntArray, minLag: Int = -10, maxLag: Int = 90): Pair<Int, Double>? {
         val n = x.size
         fun diff(a: FloatArray) = FloatArray(n) { i ->
             if (i == 0 || seg[i] < 0 || seg[i] != seg[i - 1] || a[i].isNaN() || a[i - 1].isNaN()) Float.NaN else a[i] - a[i - 1]
@@ -384,9 +388,11 @@ object RideInsights {
         else -> null
     }
 
-    /** A bike's qualifying rides before [beforeMs], newest first, at most [MAX_MODEL_RIDES]. */
-    fun trainingRides(all: Collection<RideFeatures>, bike: String, beforeMs: Long): List<RideFeatures> =
-        all.filter { it.bike == bike && it.startMs < beforeMs && disqualify(it) == null }
+    /** A bike's qualifying rides before [beforeMs], newest first, at most [MAX_MODEL_RIDES]. With [includeNoBike],
+     *  a named bike also learns from rides recorded without a bike; named bikes never mix with each other. */
+    fun trainingRides(all: Collection<RideFeatures>, bike: String, beforeMs: Long, includeNoBike: Boolean = false): List<RideFeatures> =
+        all.filter { (it.bike == bike || (includeNoBike && bike.isNotEmpty() && it.bike.isEmpty())) &&
+                it.startMs < beforeMs && disqualify(it) == null }
             .sortedByDescending { it.startMs }.take(MAX_MODEL_RIDES)
 
     fun recencyWeight(ageDays: Double) = 0.5.pow(max(0.0, ageDays) / RECENCY_HALF_LIFE_DAYS).coerceIn(0.1, 1.0)
@@ -484,8 +490,10 @@ object RideInsights {
     }
 
     /** One report for [current], from [all] rides (only same-bike rides started before it are used). */
-    fun interpret(current: RideFeatures, all: Collection<RideFeatures>, zones: ZoneSet, lambda: Double = RIDGE_LAMBDA): Report {
-        val training = trainingRides(all, current.bike, current.startMs)
+    fun interpret(current: RideFeatures, all: Collection<RideFeatures>, zones: ZoneSet, lambda: Double = RIDGE_LAMBDA,
+                  includeNoBike: Boolean = false): Report {
+        val training = trainingRides(all, current.bike, current.startMs, includeNoBike)
+        val noBike = if (current.bike.isEmpty()) 0 else training.count { it.bike.isEmpty() }
         var reason: String? = null
         var model: BaselineModel? = null
         var expected: Double? = null
@@ -507,7 +515,7 @@ object RideInsights {
                         "${if (delta < 0) "lower" else "higher"} than usual for this pace and climbing on this bike."
                     val detail = "Usual for a ride like this: about ${e.roundToInt()} bpm, from ${model.qualifyingCount} earlier rides."
                     return Report(current.name, current.bike, headline, detail, Kind.BASELINE_DELTA, null, e, actual, delta,
-                        model, current, model.qualifyingCount, model.importedCount)
+                        model, current, model.qualifyingCount, model.importedCount, noBike)
                 }
                 reason = "within_normal"
             }
@@ -534,7 +542,7 @@ object RideInsights {
         }
         return Report(current.name, current.bike, headline, detail, kind, reason, expected, actual,
             if (expected != null && actual != null) actual - expected else null,
-            model, current, training.size, training.count { it.imported })
+            model, current, training.size, training.count { it.imported }, noBike)
     }
 
     // ---- Diagnostics (behind the card's info button) -------------------------------------------------
@@ -547,10 +555,11 @@ object RideInsights {
     private fun lagText(s: Int?, r: Double?) = if (s == null) "inconclusive" else "$s s (r ${f2(r)})"
 
     fun diagnostics(f: RideFeatures, m: BaselineModel?, reason: String?, expected: Double?, actual: Double?,
-                    count: Int, imported: Int): String = buildString {
+                    count: Int, imported: Int, noBike: Int = 0, feel: String? = null): String = buildString {
         append("Bike: ${if (f.bike.isEmpty()) "No bike" else f.bike}\n")
         append("Engine version $MODEL_VERSION\n\n")
-        append("Earlier qualifying rides on this bike: $count (imported from files: $imported)\n")
+        append("Earlier qualifying rides on this bike: $count (imported from files: $imported" +
+            (if (noBike > 0) ", without a bike: $noBike" else "") + ")\n")
         if (m != null) {
             append("Climb term used: ${if (m.usedClimbFeature) "yes" else "no (climb rates too alike)"}\n")
             append("Model: HR = ${f1(m.w0)} + ${f2(m.w1Speed)} x speed (km/h) + ${f2(m.w2Climb)} x climb (m/km)\n")
@@ -570,6 +579,7 @@ object RideInsights {
         append("Drift: ${f.driftPct?.let { f1(it) + "%" } ?: "-"} (${if (f.driftValid) "steady enough to count" else "not counted"})\n")
         append("Climbing cadence: ${f.climbCadMean?.let { f0(it) + " rpm" } ?: "-"} (${f.climbCadSamples} s on ${STEEP_GRADE_PCT.roundToInt()}%+)\n")
         if (reason != null) append("Comparison not shown: $reason\n")
+        if (feel != null) append("Feel: $feel\n")
         append("\nDifferences can come from fitness, heat, fatigue, sleep, hydration, wind or tyre pressure. " +
             "Not medical advice.")
     }
@@ -578,6 +588,9 @@ object RideInsights {
 
     fun enabled(ctx: Context) = ctx.getSharedPreferences("app", 0).getBoolean("insights", true)
     fun setEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences("app", 0).edit().putBoolean("insights", on).apply()
+    /** Rides recorded without a bike count for every named bike (on by default: imported rides often have none). */
+    fun noBikeOn(ctx: Context) = ctx.getSharedPreferences("app", 0).getBoolean("insightsNoBike", true)
+    fun setNoBikeOn(ctx: Context, on: Boolean) = ctx.getSharedPreferences("app", 0).edit().putBoolean("insightsNoBike", on).apply()
 
     private fun zones() = ZoneSet(Zones.HR_LOW, Zones.HR_HIGH, Zones.CADENCE_LOW, Zones.CADENCE_HIGH)
 
@@ -602,7 +615,9 @@ object RideInsights {
         return try {
             val all = allFeatures(ctx)
             val cur = all[rideName] ?: return null
-            interpret(cur, all.values, zones()).takeIf { it.headline != null }
+            val app = ctx.applicationContext
+            interpret(cur, all.values, zones(), includeNoBike = noBikeOn(ctx))
+                .copy(feelLine = { RideFeel.get(app, rideName).line() }).takeIf { it.headline != null }
         } catch (_: Exception) { null }
     }
 
@@ -617,9 +632,12 @@ object RideInsights {
         val all = try { allFeatures(ctx) } catch (_: Exception) { return "Couldn't read the rides." }
         if (all.isEmpty()) return "No rides found in Downloads/CloudlessRide yet."
         return buildString {
+            val noBike = noBikeOn(ctx)
             for ((bike, rides) in all.values.groupBy { it.bike }.toSortedMap()) {
                 append(if (bike.isEmpty()) "No bike" else bike).append("\n")
-                val training = trainingRides(rides, bike, Long.MAX_VALUE)
+                val training = trainingRides(all.values, bike, Long.MAX_VALUE, noBike)
+                val borrowed = if (bike.isEmpty()) 0 else training.count { it.bike.isEmpty() }
+                if (borrowed > 0) append("  Learning also from $borrowed rides without a bike\n")
                 val skipped = rides.mapNotNull { disqualify(it) }.groupingBy { it }.eachCount()
                 append("  Rides: ${rides.size}, qualifying: ${rides.count { disqualify(it) == null }}" +
                     (if (training.size < rides.count { disqualify(it) == null }) " (latest $MAX_MODEL_RIDES used)" else "") + "\n")
@@ -640,6 +658,41 @@ object RideInsights {
             append("Speeds and climb rates in the model are metric (km/h, m/km).")
         }
     }
+
+    // ---- Feedback log (test): what the rider thought of each shown insight -------------------------------
+
+    private const val LOG = "insights_log.csv"
+    const val LOG_HEADER = "model_version,ride_name,bike,qualifying_rides,actual_hr,expected_hr,delta_bpm,loo_mae,loo_rmse," +
+        "best_tau_s,hr_speed_lag_s,shown_kind,suppressed_reason,feedback,tag"
+
+    /** One log line. No locations, no route names, no sensor addresses: only these numbers and words. */
+    fun feedbackLine(r: Report, feedback: String, tag: String?): String {
+        fun clean(x: String?) = x.orEmpty().replace(Regex("[,\\r\\n\"]"), " ").trim()
+        fun num(x: Double?, digits: Int) = x?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.${digits}f", it) } ?: ""
+        return listOf(MODEL_VERSION.toString(), clean(r.rideName), clean(r.bike), r.trainingCount.toString(),
+            num(r.actualHr, 1), num(r.expectedHr, 1), num(r.deltaBpm, 1), num(r.model?.looMaeBpm, 2), num(r.model?.looRmseBpm, 2),
+            r.features.bestTauS?.toString().orEmpty(), r.features.hrSpeedLagS?.toString().orEmpty(),
+            r.kind.name, clean(r.primarySuppressedReason), clean(feedback), clean(tag)).joinToString(",")
+    }
+
+    private val given = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** Feedback already given for this ride in this run (the card shows "Saved locally" instead of the buttons). */
+    fun feedbackGiven(rideName: String) = rideName in given
+
+    fun logFile(ctx: Context) = java.io.File(ctx.filesDir, LOG)
+
+    @Synchronized
+    fun logFeedback(ctx: Context, r: Report, feedback: String, tag: String?) {
+        given.add(r.rideName)
+        try {
+            val f = logFile(ctx)
+            if (!f.exists() || f.length() == 0L) f.writeText(LOG_HEADER + "\n")
+            f.appendText(feedbackLine(r, feedback, tag) + "\n")
+        } catch (_: Exception) {}
+    }
+
+    @Synchronized
+    fun clearLog(ctx: Context) { logFile(ctx).delete(); given.clear() }
 
     // ---- Cache format ----------------------------------------------------------------------------------
 

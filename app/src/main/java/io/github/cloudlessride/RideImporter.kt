@@ -32,7 +32,8 @@ object RideImporter {
 
     class Scan(val candidates: List<Candidate>, val alreadyHere: Int, val notRides: Int,
                val notCycling: Int, val unreadable: Int, val tooLong: Int,
-               val notBackup: Int = 0, val backupSettings: Map<String, String> = emptyMap())
+               val notBackup: Int = 0, val backupSettings: Map<String, String> = emptyMap(),
+               val backupGoals: Map<String, Pair<Int, Int>> = emptyMap())
 
     class Result(val tcx: Int, val csv: Int, val failed: Int, val addedToProgress: Int)
 
@@ -43,6 +44,7 @@ object RideImporter {
         var alreadyHere = 0; var notRides = 0; var notCycling = 0; var unreadable = 0; var tooLong = 0
         var notBackup = 0
         val settings = mutableMapOf<String, String>()
+        val goals = mutableMapOf<String, Pair<Int, Int>>()
         val resolver = ctx.contentResolver
         val names = mutableSetOf<String>()
         for (uri in uris) {
@@ -83,6 +85,7 @@ object RideImporter {
                         !contents.isBackup -> notBackup++
                         else -> {
                             settings.putAll(contents.settings)
+                            goals.putAll(contents.goals)
                             for (c in found) {
                                 if (c.name in names || exists(ctx, "${c.name}.csv")) { alreadyHere++; continue }
                                 names.add(c.name); out.add(c)
@@ -102,7 +105,7 @@ object RideImporter {
                 else -> notRides++
             }
         }
-        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable, tooLong, notBackup, settings)
+        return Scan(out.sortedBy { it.startMs }, alreadyHere, notRides, notCycling, unreadable, tooLong, notBackup, settings, goals)
     }
 
     /** Start, length and distance of one of this app's ride files, read line by line. */

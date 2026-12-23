@@ -12,6 +12,10 @@ object RideState {
     /** Latest GPS fix: accuracy in metres (Android's estimate, about 68% confidence) and when. */
     @Volatile var gpsAccuracyM: Float? = null
     @Volatile var gpsFixAt = 0L            // elapsedRealtime
+    /** When each Bluetooth sensor last sent data (elapsedRealtime, 0 = none yet this ride); shown in the sensor details. */
+    @Volatile var hrAtMs = 0L
+    @Volatile var cscAtMs = 0L
+    @Volatile var spdAtMs = 0L
     /** Called with every GPS fix, from the ride service or the pre-ride warm-up. */
     fun gpsFix(accuracyM: Float) { gpsAccuracyM = accuracyM; gpsFixAt = android.os.SystemClock.elapsedRealtime() }
 
