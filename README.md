@@ -115,7 +115,7 @@ One drawing, `art/cloudless-ride.svg`, is the source of every picture: the launc
 
 ## Privacy
 
-The app has no internet access and sends nothing anywhere. Full policy: [cloudlessride.github.io/cloudless-ride/privacy](https://cloudlessride.github.io/cloudless-ride/privacy) (source: [docs/privacy.md](docs/privacy.md)). Keep it in step with the Privacy screen in the app.
+The app has no internet access and sends nothing anywhere. Full policy: [cloudlessride.github.io/cloudless-ride/privacy](https://cloudlessride.github.io/cloudless-ride/privacy) (source: [docs/privacy.md](docs/privacy.md)). Keep it in step with the Privacy screen in the app. Every file the app reads or writes, and where: [docs/storage.md](docs/storage.md).
 
 ## Changes
 
