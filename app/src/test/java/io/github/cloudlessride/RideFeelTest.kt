@@ -25,6 +25,15 @@ class RideFeelTest {
         assertEquals("Tired", Feel(tags = setOf(Tag.TIRED)).line())
     }
 
+    @Test fun recoveryIsATagAndOlderValuesStillRead() {
+        val f = Feel(Effort.EASY, setOf(Tag.RECOVERY, Tag.TIRED))
+        assertEquals("{\"e\":\"EASY\",\"t\":[\"TIRED\",\"RECOVERY\"]}", RideFeel.encode(f))
+        assertEquals(f, RideFeel.decode(RideFeel.encode(f)))
+        assertEquals("Easy (Tired, Recovery)", f.line())
+        // A value saved by 0.30 (no RECOVERY) reads the same as before
+        assertEquals(Feel(Effort.HARD, setOf(Tag.WINDY)), RideFeel.decode("{\"e\":\"HARD\",\"t\":[\"WINDY\"]}"))
+    }
+
     @Test fun clearingEverythingStoresNothing() {
         assertNull(RideFeel.encode(Feel()))
         assertNull(Feel().line())

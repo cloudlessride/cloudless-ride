@@ -43,6 +43,16 @@ object Ui {
         fontFeatureSettings = "tnum"
     }
 
+    /** A number over a small grey label in a rounded box, as the ride summary's tiles. [fill] lighter inside a card. */
+    fun statTile(ctx: Context, value: String, label: String, valueSize: Float = 24f, fill: Int = Color.rgb(21, 21, 21)) =
+        LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val d = dp(ctx)
+            background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(fill) }
+            setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
+            addView(text(ctx, value, valueSize, bold = true)); addView(text(ctx, label, 12f, QUIET))
+        }
+
     /** A vertical card to put rows of text in. */
     fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL

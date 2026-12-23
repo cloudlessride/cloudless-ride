@@ -73,6 +73,15 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
     var routeText: String? = null
     var northUp = false
     var preview = false           // not riding: whole route, no position
+    // DISTANCE while riding without a route: your own track, faint, behind the number
+    var trackMode = false
+    // DISTANCE while riding: direction of travel (degrees from north) for the compass letter and north arrow
+    var heading: Float? = null
+    var headingFresh = false      // false: slow or stopped, the last direction, dimmed
+    private val northPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 230, 230) }
+    private val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(200, 200, 200); textAlign = Paint.Align.RIGHT; typeface = Typeface.DEFAULT_BOLD
+    }
 
     // Keeps the last value (and its dot or wedge) for 5 s on a short sensor dropout, dimmed.
     private var lastText: String? = null
@@ -120,7 +129,8 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
             color == Zones.AMBER -> ", above zone"
             else -> ", in zone"
         }
-        contentDescription = "${kind.title} ${if (text == "--") "no reading" else text}$where"
+        val dir = heading?.let { ", heading ${Direction.spoken(it)}" } ?: ""
+        contentDescription = "${kind.title} ${if (text == "--") "no reading" else text}$where$dir"
         invalidate()
     }
 
@@ -177,6 +187,7 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
         }
 
         if (routeMode) RouteMap.draw(c, w, h, k, dp, focusedMode, northUp || preview, preview)
+        else if (trackMode) RouteMap.draw(c, w, h, k, dp, focusedMode, northUp, false, faint = true)
 
         // Icon and label, top left
         val pad = 10 * dp * k
@@ -210,6 +221,23 @@ class MetricView(ctx: Context, val kind: Kind) : View(ctx) {
         } else {
             val baseline = h * 0.56f + valuePaint.textSize * 0.35f
             c.drawText(shown, w / 2, baseline, valuePaint)
+        }
+
+        // Direction, top right: compass letter and a north arrow (turned with the map when it is heading-up)
+        heading?.let { deg ->
+            val s = 7 * dp * k
+            val cx = w - pad - s
+            val cy = pad + icon / 2
+            val mapTurns = (routeMode || trackMode) && !northUp
+            val alpha = if (headingFresh) 255 else 110
+            c.save()
+            c.rotate(if (mapTurns) -deg else 0f, cx, cy)
+            val p = Path().apply { moveTo(cx, cy - s * 1.2f); lineTo(cx - s * 0.7f, cy + s * 0.9f); lineTo(cx, cy + s * 0.45f); lineTo(cx + s * 0.7f, cy + s * 0.9f); close() }
+            northPaint.alpha = alpha
+            c.drawPath(p, northPaint)
+            c.restore()
+            headingPaint.textSize = 13 * dp * k; headingPaint.alpha = alpha
+            c.drawText(Direction.compass(deg), cx - s * 1.6f, cy + headingPaint.textSize * 0.35f, headingPaint)
         }
 
         // Trend arrow: a filled triangle in the top right corner, clear of the number

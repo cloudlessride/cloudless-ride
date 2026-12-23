@@ -258,7 +258,7 @@ object SummaryBuilder {
                 "below", "in zone", "above"), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * dp).toInt()))
             if (series != null && series.size > 3)
                 root.addView(LineChart(ctx, series, series.hr, Zones.HR_LOW.toFloat(), Zones.HR_HIGH.toFloat(), null,
-                    "zone ${Zones.HR_LOW} to ${Zones.HR_HIGH}", "%.0f"), chartLp())
+                    "zone ${Zones.HR_LOW} to ${Zones.HR_HIGH}", "%.0f", zoneColours = true), chartLp())
         }
 
         // Speed: line with the average as a dashed reference
@@ -276,6 +276,13 @@ object SummaryBuilder {
             root.addView(ZoneBar(ctx, st.pct(st.cadBelow, st.cadCount), st.pct(st.cadIn, st.cadCount), st.pct(st.cadAbove, st.cadCount),
                 "below ${Zones.CADENCE_LOW}", "${Zones.CADENCE_LOW} to ${Zones.CADENCE_HIGH}", "above"),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * dp).toInt()))
+            // 10-second averages while pedaling: coasting-only stretches leave a gap
+            if (series != null && series.size > 3) {
+                val pedaling = FloatArray(series.size) { i -> series.cad[i].let { if (it >= 1f) it else Float.NaN } }
+                if (pedaling.count { !it.isNaN() } > 3)
+                    root.addView(LineChart(ctx, series, pedaling, Zones.CADENCE_LOW.toFloat(), Zones.CADENCE_HIGH.toFloat(), null,
+                        "zone ${Zones.CADENCE_LOW} to ${Zones.CADENCE_HIGH}", "%.0f", zoneColours = true), chartLp())
+            }
         }
 
         // Elevation and track
@@ -343,9 +350,16 @@ class ZoneBar(ctx: Context, private val below: Int, private val inside: Int, pri
 /** A value over the ride: optional shaded band (heart rate zone) or dashed reference (average). */
 class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArray,
                 private val bandLo: Float, private val bandHi: Float, private val ref: Float?,
-                private val note: String, private val fmt: String) : View(ctx) {
+                private val note: String, private val fmt: String,
+                /** Colour the line by the band: blue below, white in, amber above (as the zone bars). */
+                private val zoneColours: Boolean = false) : View(ctx) {
     private val dp = resources.displayMetrics.density
-    init { contentDescription = "Chart over the ride. $note" }
+    init {
+        contentDescription = "Chart over the ride. $note" +
+            if (zoneColours) ". Blue below the zone, white in it, amber above." else ""
+    }
+    private val below = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Zones.BLUE; strokeJoin = Paint.Join.ROUND }
+    private val above = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Zones.AMBER; strokeJoin = Paint.Join.ROUND }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = Color.rgb(232, 232, 232); strokeWidth = 1.6f * dp; strokeJoin = Paint.Join.ROUND
     }
@@ -379,13 +393,25 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
                 txt.textAlign = Paint.Align.RIGHT; c.drawText("$note ${String.format(Locale.US, "%.1f", it)}", w, y(it) - 3 * dp, txt)
             }
         }
-        val p = Path(); var pen = false
-        for (i in 0 until n) {
-            val value = v[i]
-            if (value.isNaN()) { pen = false; continue }
-            if (!pen) { p.moveTo(x(s.t[i]), y(value)); pen = true } else p.lineTo(x(s.t[i]), y(value))
+        if (zoneColours && !bandLo.isNaN()) {
+            // Three paths, each segment split where it crosses the band's edges
+            val paths = arrayOf(Path(), Path(), Path())       // below, in, above
+            fun band(value: Float) = if (value < bandLo) 0 else if (value > bandHi) 2 else 1
+            for (g in ZoneSplit.pieces(s.t, v, n, bandLo, bandHi)) {
+                val path = paths[band((g.v0 + g.v1) / 2)]
+                path.moveTo(x(g.t0), y(g.v0)); path.lineTo(x(g.t1), y(g.v1))
+            }
+            below.strokeWidth = line.strokeWidth; above.strokeWidth = line.strokeWidth
+            c.drawPath(paths[0], below); c.drawPath(paths[1], line); c.drawPath(paths[2], above)
+        } else {
+            val p = Path(); var pen = false
+            for (i in 0 until n) {
+                val value = v[i]
+                if (value.isNaN()) { pen = false; continue }
+                if (!pen) { p.moveTo(x(s.t[i]), y(value)); pen = true } else p.lineTo(x(s.t[i]), y(value))
+            }
+            c.drawPath(p, line)
         }
-        c.drawPath(p, line)
         // Light axis words: range at the left, time at the bottom
         txt.textAlign = Paint.Align.LEFT
         c.drawText(String.format(Locale.US, fmt, hi), 0f, y0 + 9 * dp, txt)

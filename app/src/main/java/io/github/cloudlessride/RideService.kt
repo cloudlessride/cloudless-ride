@@ -134,6 +134,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         RideState.matcher = route?.let { RouteMatcher(it) }
         RideState.track.clear()
         RideState.posX = Float.NaN; RideState.posY = Float.NaN
+        Direction.reset()
         RideState.nextClimb = null; RideState.routeSummary = null
 
         // Goals: the ones set on the Goals screen (kept from the last ride)
@@ -398,7 +399,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
         val moved = t.size < 2 || Math.hypot((x - t[t.size - 2]).toDouble(), (y - t[t.size - 1]).toDouble()) >= 10
         if (moved) { t.add(x); t.add(y) }
         val heading = if (loc.hasBearing() && loc.speed > 1.5f) loc.bearing else null
-        if (heading != null) RideState.headingDeg = heading
+        if (heading != null) Direction.update(heading, Direction.Source.GPS, SystemClock.elapsedRealtime())
         RideState.posX = x; RideState.posY = y
 
         val m = RideState.matcher ?: return
