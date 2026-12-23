@@ -9,6 +9,9 @@ Newest first. Versions up to 0.14 were called RideCadence.
 - How did it feel: a "Recovery" tag, for a ride kept short and easy on purpose. Progress marks those rides with a small "Recovery" label; the rides table export includes it.
 - Charts: the heart rate line is blue below your zone, white in it and amber above, like the zone bars. Cadence gets the same kind of chart (10-second averages while pedaling).
 - Progress ride cards: average speed, heart rate and cadence as small tiles, like the ride summary, instead of one line of text.
+- Ride summary: heart rate, speed, cadence, elevation and your track each sit in their own card, so the charts no longer run into each other. Chart words (range, zone, average) have a small dark backing, so the line can't hide them.
+- Elevation: no more jump at the start of a ride. Until GPS has set the sea level (about the first 20 good fixes), the barometer's own height is used, shifted onto the same level; that settling stretch is dashed and marked "settling". The climb total was never affected.
+- Insights read heights the same way, so that jump can no longer count as climb. Their numbers are worked out again once (engine version 3).
 
 ## Version 0.30: faster, and ride insights (test), part 2
 
