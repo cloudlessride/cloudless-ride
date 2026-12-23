@@ -31,6 +31,8 @@ class RideSeries {
     var speed = FloatArray(512); var elev = FloatArray(512)
     var lat = DoubleArray(512); var lon = DoubleArray(512)
     var size = 0; private set
+    /** Elapsed seconds where the height reached the GPS-set level; before it, the barometer line shifted to match. NaN: no settling stretch. */
+    var elevSettledT = Float.NaN
 
     fun add(tS: Float, h: Float, c: Float, s: Float, e: Float, la: Double, lo: Double) {
         if (size == t.size) {
@@ -46,18 +48,24 @@ class RideSeries {
     class Builder {
         val series = RideSeries()
         private var n = 0; private var hrS = 0.0; private var hrN = 0; private var cadS = 0.0; private var cadN = 0
-        private var spS = 0.0; private var spN = 0; private var e = Float.NaN
+        private var spS = 0.0; private var spN = 0; private var e = Float.NaN; private var eRaw = Float.NaN
         private var la = Double.NaN; private var lo = Double.NaN
+        private val raws = ArrayList<Float>()
 
-        fun add(elapsedS: Long, hr: Int?, cad: Int?, speed: Double?, elev: Double?, lat: Double?, lon: Double?) {
+        /** [elev]: height on the GPS-set level (null until set); [rawAlt]: the barometer's own height. */
+        fun add(elapsedS: Long, hr: Int?, cad: Int?, speed: Double?, elev: Double?, lat: Double?, lon: Double?, rawAlt: Double? = null) {
             hr?.let { hrS += it; hrN++ }; cad?.let { cadS += it; cadN++ }; speed?.let { spS += it; spN++ }
-            elev?.let { e = it.toFloat() }; if (lat != null && lon != null) { la = lat; lo = lon }
+            elev?.let { e = it.toFloat() }; rawAlt?.let { eRaw = it.toFloat() }
+            if (lat != null && lon != null) { la = lat; lo = lon }
             if (++n >= 10) flush(elapsedS)
         }
 
-        /** At Stop (or the end of a file): keep the last few seconds too. */
+        /** At Stop (or the end of a file): keep the last few seconds too. Puts both heights on one scale. */
         fun finish(elapsedS: Long): RideSeries {
             if (n > 0) flush(elapsedS)
+            val j = ElevationJoin.join(series.elev.copyOf(series.size), raws.toFloatArray())
+            System.arraycopy(j.elev, 0, series.elev, 0, j.elev.size)
+            if (j.settledAt > 0) series.elevSettledT = series.t[j.settledAt]
             return series
         }
 
@@ -66,6 +74,7 @@ class RideSeries {
                 if (hrN > 0) (hrS / hrN).toFloat() else Float.NaN,
                 if (cadN > 0) (cadS / cadN).toFloat() else Float.NaN,
                 if (spN > 0) (spS / spN).toFloat() else Float.NaN, e, la, lo)
+            raws.add(eRaw)
             n = 0; hrS = 0.0; hrN = 0; cadS = 0.0; cadN = 0; spS = 0.0; spN = 0
         }
     }
@@ -98,9 +107,9 @@ object RideReader {
             lastEl = el
             val hr = r[2].toIntOrNull(); val cad = r[3].toIntOrNull(); val sp = r[4].toDoubleOrNull()
             val alt = r[7].toDoubleOrNull()
-            val elev = if (elevCol >= 0 && elevCol < r.size) r[elevCol].toDoubleOrNull() ?: alt else alt
+            val elev = if (elevCol >= 0 && elevCol < r.size) r[elevCol].toDoubleOrNull() else null
             stats.add(el, hr, cad, sp, r[6].toDoubleOrNull() ?: 0.0, alt)
-            b.add(el, hr, cad, sp, elev, r[9].toDoubleOrNull(), r[10].toDoubleOrNull())
+            b.add(el, hr, cad, sp, elev, r[9].toDoubleOrNull(), r[10].toDoubleOrNull(), rawAlt = alt)
         }
         return stats to b.finish(lastEl)
     }
@@ -201,6 +210,13 @@ object SummaryBuilder {
             setPadding(0, (16 * dp).toInt(), 0, (6 * dp).toInt())
         })
         fun hm(sec: Long) = String.format(Locale.US, "%d:%02d", sec / 3600, (sec / 60) % 60)
+        /** A chart section: its own card, title inside, so each chart has a clear edge. */
+        fun chartCard(title: String): LinearLayout {
+            val card = Ui.card(ctx)
+            card.addView(txt(title, 12f, Color.rgb(138, 138, 138), bold = true).apply { setPadding(0, 0, 0, (8 * dp).toInt()) })
+            root.addView(card, Ui.cardParams(ctx, 10))
+            return card
+        }
 
         // Title
         val date = Instant.ofEpochMilli(st.startMs).atZone(ZoneId.systemDefault())
@@ -256,34 +272,34 @@ object SummaryBuilder {
 
         // Heart rate
         st.hrAvg?.let { avg ->
-            section("HEART RATE: AVG $avg, MAX ${st.hrMax}")
-            root.addView(ZoneBar(ctx, st.pct(st.hrBelow, st.hrCount), st.pct(st.hrIn, st.hrCount), st.pct(st.hrAbove, st.hrCount),
+            val card = chartCard("HEART RATE: AVG $avg, MAX ${st.hrMax}")
+            card.addView(ZoneBar(ctx, st.pct(st.hrBelow, st.hrCount), st.pct(st.hrIn, st.hrCount), st.pct(st.hrAbove, st.hrCount),
                 "below", "in zone", "above"), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * dp).toInt()))
             if (series != null && series.size > 3)
-                root.addView(LineChart(ctx, series, series.hr, Zones.HR_LOW.toFloat(), Zones.HR_HIGH.toFloat(), null,
+                card.addView(LineChart(ctx, series, series.hr, Zones.HR_LOW.toFloat(), Zones.HR_HIGH.toFloat(), null,
                     "zone ${Zones.HR_LOW} to ${Zones.HR_HIGH}", "%.0f", zoneColours = true), chartLp())
         }
 
         // Speed: line with the average as a dashed reference
         if (series != null && series.size > 3) {
-            section(String.format(Locale.US, "SPEED: AVG %.1f %s", Units.s(st.avgSpeedKmh), Units.SPEED))
+            val card = chartCard(String.format(Locale.US, "SPEED: AVG %.1f %s", Units.s(st.avgSpeedKmh), Units.SPEED))
             // In the chosen unit (km/h or mph); the series itself is km/h
             val shownSpeed = FloatArray(series.speed.size) { i -> Units.s(series.speed[i].toDouble()).toFloat() }
-            root.addView(LineChart(ctx, series, shownSpeed, Float.NaN, Float.NaN, Units.s(st.avgSpeedKmh).toFloat(),
+            card.addView(LineChart(ctx, series, shownSpeed, Float.NaN, Float.NaN, Units.s(st.avgSpeedKmh).toFloat(),
                 "average", "%.0f"), chartLp())
         }
 
         // Cadence
         st.cadAvg?.let { avg ->
-            section("CADENCE: AVG $avg RPM WHILE PEDALING")
-            root.addView(ZoneBar(ctx, st.pct(st.cadBelow, st.cadCount), st.pct(st.cadIn, st.cadCount), st.pct(st.cadAbove, st.cadCount),
+            val card = chartCard("CADENCE: AVG $avg RPM WHILE PEDALING")
+            card.addView(ZoneBar(ctx, st.pct(st.cadBelow, st.cadCount), st.pct(st.cadIn, st.cadCount), st.pct(st.cadAbove, st.cadCount),
                 "below ${Zones.CADENCE_LOW}", "${Zones.CADENCE_LOW} to ${Zones.CADENCE_HIGH}", "above"),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * dp).toInt()))
             // 10-second averages while pedaling: coasting-only stretches leave a gap
             if (series != null && series.size > 3) {
                 val pedaling = FloatArray(series.size) { i -> series.cad[i].let { if (it >= 1f) it else Float.NaN } }
                 if (pedaling.count { !it.isNaN() } > 3)
-                    root.addView(LineChart(ctx, series, pedaling, Zones.CADENCE_LOW.toFloat(), Zones.CADENCE_HIGH.toFloat(), null,
+                    card.addView(LineChart(ctx, series, pedaling, Zones.CADENCE_LOW.toFloat(), Zones.CADENCE_HIGH.toFloat(), null,
                         "zone ${Zones.CADENCE_LOW} to ${Zones.CADENCE_HIGH}", "%.0f", zoneColours = true), chartLp())
             }
         }
@@ -291,12 +307,10 @@ object SummaryBuilder {
         // Elevation and track
         if (series != null && series.size > 3) {
             if ((0 until series.size).count { !series.elev[it].isNaN() } > 3) {
-                section("ELEVATION")
-                root.addView(AreaChart(ctx, series), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (60 * dp).toInt()))
+                chartCard("ELEVATION").addView(AreaChart(ctx, series), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (60 * dp).toInt()))
             }
             if ((0 until series.size).count { !series.lat[it].isNaN() } > 3) {
-                section("YOUR TRACK")
-                root.addView(TrackView(ctx, series), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (200 * dp).toInt()))
+                chartCard("YOUR TRACK").addView(TrackView(ctx, series), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (200 * dp).toInt()))
             }
         }
 
@@ -371,11 +385,13 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
         style = Paint.Style.STROKE; color = Color.rgb(140, 140, 140); strokeWidth = 1 * dp
         pathEffect = DashPathEffect(floatArrayOf(6 * dp, 5 * dp), 0f)
     }
-    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(120, 120, 120); textSize = 10 * dp; fontFeatureSettings = "tnum" }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(140, 140, 140); textSize = 10 * dp; fontFeatureSettings = "tnum" }
+    private val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.CARD; alpha = 215 }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val n = s.size
+        fun label(t: String, x: Float, y: Float) = ChartLabel.draw(c, t, x, y, txt, labelBg, dp)
         var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE
         for (i in 0 until n) if (!v[i].isNaN()) { lo = min(lo, v[i]); hi = max(hi, v[i]) }
         if (lo == Float.MAX_VALUE) return
@@ -388,14 +404,8 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
 
         if (!bandLo.isNaN()) {
             c.drawRect(0f, y(bandHi), w, y(bandLo), band)
-            txt.textAlign = Paint.Align.RIGHT; c.drawText(note, w, y(bandHi) - 3 * dp, txt)
         }
-        ref?.let {
-            if (it > 0) {
-                c.drawLine(0f, y(it), w, y(it), refP)
-                txt.textAlign = Paint.Align.RIGHT; c.drawText("$note ${String.format(Locale.US, "%.1f", it)}", w, y(it) - 3 * dp, txt)
-            }
-        }
+        ref?.let { if (it > 0) c.drawLine(0f, y(it), w, y(it), refP) }
         if (zoneColours && !bandLo.isNaN()) {
             // Three paths, each segment split where it crosses the band's edges
             val paths = arrayOf(Path(), Path(), Path())       // below, in, above
@@ -415,10 +425,13 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
             }
             c.drawPath(p, line)
         }
-        // Light axis words: range at the left, time at the bottom
+        // Light words over the line, each on a small dark backing: band or average note, range, time
+        txt.textAlign = Paint.Align.RIGHT
+        if (!bandLo.isNaN()) label(note, w, y(bandHi) - 3 * dp)
+        ref?.let { if (it > 0) label("$note ${String.format(Locale.US, "%.1f", it)}", w, y(it) - 3 * dp) }
         txt.textAlign = Paint.Align.LEFT
-        c.drawText(String.format(Locale.US, fmt, hi), 0f, y0 + 9 * dp, txt)
-        c.drawText(String.format(Locale.US, fmt, lo), 0f, y1 - 2 * dp, txt)
+        label(String.format(Locale.US, fmt, hi), 0f, y0 + 9 * dp)
+        label(String.format(Locale.US, fmt, lo), 0f, y1 - 2 * dp)
         c.drawText("0:00", 0f, h - 2 * dp, txt)
         txt.textAlign = Paint.Align.RIGHT
         val te = tEnd.toLong()
@@ -429,10 +442,18 @@ class LineChart(ctx: Context, private val s: RideSeries, private val v: FloatArr
 /** Elevation profile, filled. */
 class AreaChart(ctx: Context, private val s: RideSeries) : View(ctx) {
     private val dp = resources.displayMetrics.density
-    init { contentDescription = "Elevation profile of the ride" }
+    init {
+        contentDescription = "Elevation profile of the ride" + if (!s.elevSettledT.isNaN())
+            ". The first ${Math.round(s.elevSettledT / 60f).coerceAtLeast(1)} min are dashed: height was still settling." else ""
+    }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(42, 42, 42) }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(154, 154, 154); strokeWidth = 1.5f * dp }
-    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(120, 120, 120); textSize = 10 * dp; fontFeatureSettings = "tnum" }
+    private val settling = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.rgb(154, 154, 154); strokeWidth = 1.5f * dp
+        pathEffect = DashPathEffect(floatArrayOf(3 * dp, 3 * dp), 0f)
+    }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(140, 140, 140); textSize = 10 * dp; fontFeatureSettings = "tnum" }
+    private val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.CARD; alpha = 215 }
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val n = s.size
         var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE
@@ -443,16 +464,29 @@ class AreaChart(ctx: Context, private val s: RideSeries) : View(ctx) {
         fun x(t: Float) = w * t / tEnd
         fun y(e: Float) = h - 2 * dp - (h - 6 * dp) * (e - lo) / (hi - lo)
         val top = Path(); var started = false; var lastX = 0f; var firstX = 0f
+        // The edge in two parts: dashed while the height was still settling, solid after
+        val early = Path(); val late = Path(); var penE = false; var penL = false
+        val settledT = s.elevSettledT
         for (i in 0 until n) {
             val e = s.elev[i]; if (e.isNaN()) continue
-            if (!started) { top.moveTo(x(s.t[i]), y(e)); firstX = x(s.t[i]); started = true } else top.lineTo(x(s.t[i]), y(e))
-            lastX = x(s.t[i])
+            val px = x(s.t[i]); val py = y(e)
+            if (!started) { top.moveTo(px, py); firstX = px; started = true } else top.lineTo(px, py)
+            lastX = px
+            val isEarly = !settledT.isNaN() && s.t[i] <= settledT
+            if (isEarly || (!settledT.isNaN() && !penL)) { if (!penE) { early.moveTo(px, py); penE = true } else early.lineTo(px, py) }
+            if (!isEarly) { if (!penL) { late.moveTo(px, py); penL = true } else late.lineTo(px, py) }
         }
         val area = Path(top).apply { lineTo(lastX, h); lineTo(firstX, h); close() }
-        c.drawPath(area, fill); c.drawPath(top, edge)
+        c.drawPath(area, fill); c.drawPath(early, settling); c.drawPath(late, edge)
         txt.textAlign = Paint.Align.LEFT
-        c.drawText(Units.height0(hi.toDouble()), 2 * dp, 10 * dp, txt)
-        c.drawText(Units.height0(lo.toDouble()), 2 * dp, h - 4 * dp, txt)
+        ChartLabel.draw(c, Units.height0(hi.toDouble()), 2 * dp, 10 * dp, txt, labelBg, dp)
+        ChartLabel.draw(c, Units.height0(lo.toDouble()), 2 * dp, h - 4 * dp, txt, labelBg, dp)
+        // A very small mark under the settling stretch
+        if (!settledT.isNaN()) {
+            val xs = x(settledT)
+            txt.textAlign = Paint.Align.RIGHT
+            if (xs > 50 * dp) ChartLabel.draw(c, "settling", xs - 2 * dp, h - 4 * dp, txt, labelBg, dp)
+        }
     }
 }
 
@@ -521,5 +555,16 @@ class TrackView(ctx: Context, private val s: RideSeries) : View(ctx) {
         // Key, bottom right
         txt.textAlign = Paint.Align.RIGHT
         c.drawText("\u25CB start   \u25A1 finish", w - 10 * dp, by + 3 * dp, txt)
+    }
+}
+
+/** A small chart word on a dark rounded backing, so a line passing behind it doesn't hide it. Uses [paint]'s alignment. */
+object ChartLabel {
+    fun draw(c: Canvas, text: String, x: Float, baseline: Float, paint: Paint, bg: Paint, dp: Float) {
+        val w = paint.measureText(text)
+        val left = when (paint.textAlign) { Paint.Align.RIGHT -> x - w; Paint.Align.CENTER -> x - w / 2; else -> x }
+        val fm = paint.fontMetrics
+        c.drawRoundRect(left - 2 * dp, baseline + fm.ascent - 1 * dp, left + w + 2 * dp, baseline + fm.descent + 1 * dp, 3 * dp, 3 * dp, bg)
+        c.drawText(text, x, baseline, paint)
     }
 }
