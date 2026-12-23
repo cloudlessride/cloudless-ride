@@ -251,7 +251,7 @@ class RideService : Service(), BleSensors.Callback, LocationListener, SensorEven
             if (elapsed % 15 == 0L) file?.flush()
             if (cad != null) cadence.add(wall, cad)
             stats.add(elapsed, hr, cad, speed, distanceM, grade.altitudeM)
-            seriesBuilder.add(elapsed, hr, cad, speed, RideState.elevationM ?: grade.altitudeM, lat, lon)
+            seriesBuilder.add(elapsed, hr, cad, speed, RideState.elevationM, lat, lon, rawAlt = grade.altitudeM)
             RideState.movingS = stats.movingSeconds
             RideState.climbM = stats.climbM; RideState.hrAvg = stats.hrAvg
             goalTracker?.let { gt ->

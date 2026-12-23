@@ -31,7 +31,7 @@ import kotlin.math.sqrt
 object RideInsights {
 
     // ---- Tuning (easy to change after field tests) -----------------------------------------------------
-    const val MODEL_VERSION = 2                // 2: lags up to 90 s
+    const val MODEL_VERSION = 3                // 2: lags up to 90 s; 3: one altitude scale (no jump when GPS sets the level)
     const val MIN_MOVING_S = 15 * 60L          // 15 min moving
     const val MIN_HR_COVERAGE = 0.70           // >= 70% of moving seconds have heart rate
     const val MIN_HR_SAMPLES = 600L
@@ -127,7 +127,7 @@ object RideInsights {
     fun parse(lines: Sequence<String>): Series? {
         var cols: Map<String, Int>? = null
         val el = ArrayList<Int>(); val hr = ArrayList<Float>(); val cad = ArrayList<Float>(); val sp = ArrayList<Float>()
-        val di = ArrayList<Float>(); val ev = ArrayList<Float>(); val gr = ArrayList<Float>()
+        val di = ArrayList<Float>(); val ev = ArrayList<Float>(); val evRaw = ArrayList<Float>(); val gr = ArrayList<Float>()
         var start = 0L; var bike = ""; var fileRows = 0; var rows = 0
         for (line in lines) {
             val cm = cols
@@ -150,13 +150,13 @@ object RideInsights {
             cad.add(num("cadence_rpm").let { if (it in 0f..250f) it else Float.NaN })
             sp.add(num("speed_kmh").let { if (it in 0f..120f) it else Float.NaN })
             di.add(num("distance_m"))
-            ev.add(num("elevation_m").takeIf { !it.isNaN() } ?: num("altitude_m"))
+            ev.add(num("elevation_m")); evRaw.add(num("altitude_m"))
             gr.add(num("grade_pct").let { if (it in -40f..40f) it else Float.NaN })
             if (rows > 48 * 3600) break
         }
         if (cols == null || el.isEmpty()) return null
         return Series(el.toIntArray(), hr.toFloatArray(), cad.toFloatArray(), sp.toFloatArray(), di.toFloatArray(),
-            ev.toFloatArray(), gr.toFloatArray(), start, bike, imported = fileRows * 2 > rows)
+            ElevationJoin.join(ev.toFloatArray(), evRaw.toFloatArray()).elev, gr.toFloatArray(), start, bike, imported = fileRows * 2 > rows)
     }
 
     // ---- Signal helpers (pure) ----------------------------------------------------------------------------
