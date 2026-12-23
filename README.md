@@ -113,6 +113,10 @@ Keep the .jks file and its passwords backed up somewhere safe. Without the key, 
 
 One drawing, `art/cloudless-ride.svg`, is the source of every picture: the launcher icon (colour and themed), the splash screen animation, the About screen's animation and picture, and `docs/icon.png`. After changing it, run `python3 tools/make_graphics.py` (needs Python 3, and rsvg-convert for the PNG); `--preview splash.gif` also draws the splash animation as the app plays it.
 
+## Privacy
+
+The app has no internet access and sends nothing anywhere. Full policy: [cloudlessride.github.io/cloudless-ride/privacy](https://cloudlessride.github.io/cloudless-ride/privacy) (source: [docs/privacy.md](docs/privacy.md)). Keep it in step with the Privacy screen in the app.
+
 ## Changes
 
 See [CHANGELOG.md](CHANGELOG.md).
