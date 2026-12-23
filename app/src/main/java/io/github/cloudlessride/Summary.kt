@@ -187,7 +187,9 @@ object SummaryBuilder {
     fun build(
         ctx: Context, st: RideStats, series: RideSeries?, goalLines: List<Pair<Boolean, String>>,
         routeLine: String?, previous: RideStats?, planLine: String?, message: String?,
-        insight: RideInsights.Report? = null, onInsightFeedback: ((String, String?) -> Unit)? = null
+        insight: RideInsights.Report? = null, onInsightFeedback: ((String, String?) -> Unit)? = null,
+        /** Room kept clear at the end of the title lines, for a button floating over them. */
+        titleEndRoomPx: Int = 0
     ): LinearLayout {
         val dp = ctx.resources.displayMetrics.density
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -203,8 +205,9 @@ object SummaryBuilder {
         // Title
         val date = Instant.ofEpochMilli(st.startMs).atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.getDefault()))
-        root.addView(txt(date, 20f, bold = true))
-        root.addView(txt(if (st.bike.isNotEmpty()) "Ride summary \u00B7 ${st.bike}" else "Ride summary", 13f, Color.rgb(138, 138, 138)))
+        root.addView(txt(date, 20f, bold = true).apply { setPaddingRelative(0, 0, titleEndRoomPx, 0) })
+        root.addView(txt(if (st.bike.isNotEmpty()) "Ride summary \u00B7 ${st.bike}" else "Ride summary", 13f, Color.rgb(138, 138, 138))
+            .apply { setPaddingRelative(0, 0, titleEndRoomPx, 0) })
 
         // Goals as chips
         if (goalLines.isNotEmpty()) {
